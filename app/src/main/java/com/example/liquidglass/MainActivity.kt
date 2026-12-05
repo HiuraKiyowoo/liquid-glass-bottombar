@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,9 +60,8 @@ import com.example.liquidglass.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
 private val Background = Brush.verticalGradient(
-    0f to Color(0xFF070A18),
-    0.5f to Color(0xFF141033),
-    1f to Color(0xFF34103F),
+    0f to Color(0xFF0C0B12),
+    1f to Color(0xFF08080B),
 )
 
 private data class Anime(
@@ -103,7 +103,6 @@ private fun AnimeHome() {
     val tabs = remember {
         listOf(
             GlassTab("Beranda", Icons.Filled.Home),
-            GlassTab("Jelajah", Icons.Filled.Search, isSearch = true),
             GlassTab("Jadwal", Icons.Filled.DateRange),
             GlassTab("Profil", Icons.Filled.Person),
         )
@@ -157,7 +156,7 @@ private fun ColorBlobs() {
         blobs.forEach { (center, radius, color) ->
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = 0.55f), Color.Transparent),
+                    colors = listOf(color.copy(alpha = 0.30f), Color.Transparent),
                     center = center,
                     radius = radius,
                 ),
@@ -205,11 +204,37 @@ private fun AnimeList(listState: LazyListState, query: String) {
     ) {
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                Text("AniGlass", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "ANIGLASS",
+                        color = GlassAccent,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 3.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        Icons.Filled.Settings,
+                        "Pengaturan",
+                        tint = Color.White.copy(alpha = 0.75f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
                 Text(
-                    "Nonton anime, bar-nya liquid glass",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 14.sp,
+                    "Nonton Sekarang",
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "TEMAN NONTON ANIME MALAM INI",
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.5.sp,
                 )
             }
         }
@@ -250,7 +275,7 @@ private fun AnimeList(listState: LazyListState, query: String) {
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        color = Color.White,
+        color = GlassAccent,
         fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = modifier.padding(bottom = 10.dp),
@@ -263,7 +288,8 @@ private fun PosterCard(anime: Anime) {
         Modifier
             .size(width = 138.dp, height = 190.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(anime.colors)),
+            .background(Brush.linearGradient(anime.colors))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp)),
     ) {
         Box(
             Modifier
@@ -301,6 +327,7 @@ private fun EpisodeRow(anime: Anime, modifier: Modifier = Modifier) {
             .height(96.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .padding(12.dp)
             .then(modifier),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,19 +1,20 @@
 /*
  * Liquid-glass bottom chrome: a folding tab bar with an integrated "now playing"
- * pill and a search circle that morphs into a search field. Ported in behaviour
- * from cosmictaserdev-creator/Convx (FoldingTabBar + FoldGeometry +
- * AppFloatingNavBar + NavBarSearchInputBar).
+ * pill and a standalone search circle that morphs into a search field. Ported in
+ * behaviour from cosmictaserdev-creator/Convx (FloatingTabBar + FoldGeometry +
+ * AppFloatingNavBar + NavBarSearchInputBar) and re-skinned to Convx's iOS-26
+ * glass tokens (near-black page, white-lift glass, red system accent).
  *
  * Self-contained: only depends on the vendored Kyant0/backdrop engine in
  * com.example.liquidglass.backdrop.
  *
  * Fold = 0 expanded:
- *   [ now-playing pill .......................... ]
- *   [ Home   Explore(search)   Schedule   Profile ]
+ *   [ now-playing pill ...................... ]
+ *   [ Home  Schedule  Profile ]  ( search )
  * Fold = 1 collapsed (scrolled down):
- *   [ Home ] [ ........ now-playing .......... ]
+ *   [ Home ] [ ....... now-playing ....... ]
  * Search open:
- *   [ Home ] [ <  cari anime ..............  x ]
+ *   [ Home ] [ <  cari anime ..........  x ]
  */
 package com.example.liquidglass
 
@@ -21,7 +22,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +33,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -46,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,8 +66,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,15 +91,20 @@ import com.example.liquidglass.backdrop.effects.lens
 import com.example.liquidglass.backdrop.effects.vibrancy
 
 private val Capsule = RoundedCornerShape(percent = 50)
-private val RowHeight = 64.dp
-private val ChromeGap = 10.dp
-private val Accent = Color(0xFF8AB4FF)
+private val RowHeight = 56.dp
+private val ChromeGap = 8.dp
+
+/** iOS systemRed (dark) — the Convx accent. */
+internal val GlassAccent = Color(0xFFFF453A)
+
+/** White lift over near-black, not a dark smoke (Convx BaseSurfaceOpacityDark ~0.15). */
+private val GlassFill = Color(0x29FFFFFF)
+private val GlassStroke = Color(0x26FFFFFF)
+private val Puck = Color(0x3A000000)
 
 data class GlassTab(
     val label: String,
     val icon: ImageVector,
-    /** Tapping this tab opens the morphing search field instead of selecting it. */
-    val isSearch: Boolean = false,
 )
 
 data class NowPlaying(
@@ -101,13 +115,13 @@ data class NowPlaying(
     val thumbnail: List<Color>,
 )
 
-/** A frosted pill that samples [backdrop]. */
+/** A frosted pill that samples [backdrop] with Convx's white-lift + hairline rim. */
 @Composable
 private fun GlassPill(
     backdrop: Backdrop,
     shape: Shape,
     modifier: Modifier,
-    containerColor: Color = Color(0x2E000000),
+    containerColor: Color = GlassFill,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -118,11 +132,12 @@ private fun GlassPill(
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur(20f.dp.toPx())
-                    lens(22f.dp.toPx(), 22f.dp.toPx())
+                    blur(18f.dp.toPx())
+                    lens(20f.dp.toPx(), 18f.dp.toPx())
                 },
                 onDrawSurface = { drawRect(containerColor) },
-            ),
+            )
+            .border(1.dp, GlassStroke, shape),
         content = content,
     )
 }
@@ -141,7 +156,7 @@ fun LiquidGlassChrome(
     onSearchQuery: (String) -> Unit = {},
     onSubmitSearch: (String) -> Unit = {},
 ) {
-    val animated by animateFloatAsState(
+    val fold by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
         label = "chromeFold",
@@ -173,27 +188,25 @@ fun LiquidGlassChrome(
     }
 
     val s = search.coerceIn(0f, 1f)
-    // Search freezes the fold open.
-    val p = (animated * (1f - s)).coerceIn(0f, 1f)
-
-    val searchTabIndex = tabs.indexOfFirst { it.isSearch }
+    val p = fold.coerceIn(0f, 1f)
+    // Search collapses the row exactly like the fold does.
+    val q = maxOf(p, s)
     val selected = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
 
     BoxWithConstraints(modifier.imePadding()) {
         val fullWidth = maxWidth
         val circle = RowHeight
-        val tabWidth = (fullWidth - 8.dp) / tabs.size.coerceAtLeast(1)
+        val navExpandedWidth = (fullWidth - circle - ChromeGap).coerceAtLeast(circle)
 
-        val playerWidth = lerp(fullWidth, (fullWidth - circle - ChromeGap).coerceAtLeast(circle), p)
-        val playerX = lerp(0.dp, circle + ChromeGap, p)
-        val navWidth = lerp(fullWidth, circle, p.coerceAtLeast(s))
-        val navY = lerp(RowHeight + ChromeGap, 0.dp, p)
-        val totalHeight = lerp(RowHeight * 2 + ChromeGap, RowHeight, p)
+        val playerWidth = lerp(fullWidth, navExpandedWidth, q)
+        val playerX = lerp(0.dp, circle + ChromeGap, q)
+        val navWidth = lerp(navExpandedWidth, circle, q)
+        val navY = lerp(RowHeight + ChromeGap, 0.dp, q)
+        val totalHeight = lerp(RowHeight * 2 + ChromeGap, RowHeight, q)
 
-        // Search field grows out of the search tab slot into the right-hand space.
-        val searchSlotX = if (searchTabIndex >= 0) 4.dp + tabWidth * searchTabIndex else fullWidth - circle
-        val searchWidth = lerp(circle, (fullWidth - circle - ChromeGap).coerceAtLeast(circle), s)
-        val searchX = lerp(searchSlotX, circle + ChromeGap, s)
+        val circleX = fullWidth - circle
+        val searchWidth = lerp(circle, navExpandedWidth, s)
+        val searchX = lerp(circleX, circle + ChromeGap, s)
 
         Box(Modifier.fillMaxWidth().height(totalHeight)) {
             if (nowPlaying != null) {
@@ -204,7 +217,7 @@ fun LiquidGlassChrome(
                         .offset(x = playerX, y = 0.dp)
                         .width(playerWidth)
                         .height(RowHeight)
-                        .alpha((1f - s * 1.8f).coerceIn(0f, 1f)),
+                        .alpha((1f - s).coerceIn(0f, 1f)),
                 )
             }
 
@@ -213,10 +226,8 @@ fun LiquidGlassChrome(
                 tabs = tabs,
                 selectedIndex = selected,
                 onSelect = onSelect,
-                onOpenSearch = { searchActive = true },
-                fold = p,
-                search = s,
-                fullWidth = fullWidth,
+                fold = q,
+                expandedWidth = navExpandedWidth,
                 onExpandRequest = onExpandRequest,
                 modifier = Modifier
                     .offset(x = 0.dp, y = navY)
@@ -224,6 +235,17 @@ fun LiquidGlassChrome(
                     .height(RowHeight),
             )
 
+            // Standalone search circle (Convx keeps search out of the tab group).
+            SearchCircle(
+                backdrop = backdrop,
+                onClick = { searchActive = true },
+                modifier = Modifier
+                    .offset(x = circleX, y = navY)
+                    .size(circle)
+                    .alpha(((1f - s) * (1f - p)).coerceIn(0f, 1f)),
+            )
+
+            // Search field grows out of the search circle into the row.
             if (s > 0.01f) {
                 SearchField(
                     backdrop = backdrop,
@@ -257,34 +279,31 @@ private fun NavPill(
     tabs: List<GlassTab>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    onOpenSearch: () -> Unit,
     fold: Float,
-    search: Float,
-    fullWidth: Dp,
+    expandedWidth: Dp,
     onExpandRequest: () -> Unit,
     modifier: Modifier,
 ) {
-    val tabsAlpha = ((1f - fold * 1.6f) * (1f - search * 1.8f)).coerceIn(0f, 1f)
-    val foldedAlpha = (((fold - 0.42f) * 1.7f) * (1f - search)).coerceIn(0f, 1f)
-    val leftAlpha = maxOf(foldedAlpha, search)
+    val tabsAlpha = (1f - fold * 1.6f).coerceIn(0f, 1f)
+    val leftAlpha = ((fold - 0.42f) * 1.7f).coerceIn(0f, 1f)
     val noRipple = remember { MutableInteractionSource() }
 
     GlassPill(backdrop, Capsule, modifier) {
         // Expanded: every tab across the full width.
         Row(
             Modifier
-                .width(fullWidth)
+                .width(expandedWidth)
                 .fillMaxHeight()
                 .alpha(tabsAlpha)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             tabs.forEachIndexed { index, tab ->
                 ChromeTab(
                     tab = tab,
                     selected = index == selectedIndex,
-                    onClick = { if (tab.isSearch) onOpenSearch() else onSelect(index) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    onClick = { onSelect(index) },
                 )
             }
         }
@@ -293,13 +312,12 @@ private fun NavPill(
         val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
         Box(
             Modifier
-                .fillMaxHeight()
-                .fillMaxWidth()
+                .fillMaxSize()
                 .alpha(leftAlpha)
                 .clickable(
                     interactionSource = noRipple,
                     indication = null,
-                    enabled = search < 0.5f,
+                    enabled = fold > 0.5f,
                     onClick = onExpandRequest,
                 ),
             contentAlignment = Alignment.Center,
@@ -319,25 +337,18 @@ private fun ChromeTab(
     tab: GlassTab,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier,
 ) {
-    val tint = if (selected) Accent else Color.White.copy(alpha = 0.72f)
+    val tint = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
     Column(
-        modifier = modifier
+        modifier = Modifier
             .clip(Capsule)
-            .clickable(onClick = onClick),
+            .background(if (selected) Puck else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .size(width = 46.dp, height = 26.dp)
-                .clip(Capsule)
-                .background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(20.dp))
-        }
+        Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp))
         Text(
             text = tab.label,
             color = tint,
@@ -346,6 +357,22 @@ private fun ChromeTab(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun SearchCircle(
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    GlassPill(backdrop, Capsule, modifier) {
+        Box(
+            Modifier.fillMaxSize().clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Search, "Cari", tint = Color.White, modifier = Modifier.size(24.dp))
+        }
     }
 }
 
@@ -360,7 +387,7 @@ private fun SearchField(
     onClose: () -> Unit,
     modifier: Modifier,
 ) {
-    GlassPill(backdrop, Capsule, modifier, containerColor = Color(0x40000000)) {
+    GlassPill(backdrop, Capsule, modifier) {
         Row(
             Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -419,8 +446,8 @@ private fun NowPlayingPill(
         ) {
             Box(
                 Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Brush.linearGradient(nowPlaying.thumbnail)),
             )
             Column(
@@ -438,43 +465,69 @@ private fun NowPlayingPill(
                 )
                 Text(
                     nowPlaying.subtitle,
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(Capsule)
-                    .background(Color.White.copy(alpha = 0.18f)),
+                Modifier.size(36.dp).clip(Capsule).clickable { },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "Play",
+                    contentDescription = "Putar",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                 )
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(
+                Modifier.size(36.dp).clip(Capsule).clickable { },
+                contentAlignment = Alignment.Center,
+            ) {
+                SkipNextIcon(Color.White)
             }
         }
 
         if (nowPlaying.progress > 0f) {
             Box(
                 Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
                     .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.18f)),
+                    .background(Color.White.copy(alpha = 0.16f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(nowPlaying.progress.coerceIn(0f, 1f))
                         .fillMaxHeight()
-                        .background(Accent),
+                        .background(GlassAccent),
                 )
             }
         }
+    }
+}
+
+/** Two triangles + a bar, drawn locally (material-icons-core has no SkipNext). */
+@Composable
+private fun SkipNextIcon(tint: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(w * 0.42f, h * 0.5f)
+            lineTo(0f, h)
+            close()
+            moveTo(w * 0.42f, 0f)
+            lineTo(w * 0.84f, h * 0.5f)
+            lineTo(w * 0.42f, h)
+            close()
+        }
+        drawPath(path, color = tint)
+        drawRect(color = tint, topLeft = Offset(w * 0.88f, 0f), size = Size(w * 0.12f, h))
     }
 }
