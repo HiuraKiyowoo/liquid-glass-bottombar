@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,9 +22,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,9 +38,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,29 +50,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.liquidglass.backdrop.backdrops.layerBackdrop
 import com.example.liquidglass.backdrop.backdrops.rememberLayerBackdrop
-import com.example.liquidglass.backdrop.catalog.components.LiquidBottomTab
-import com.example.liquidglass.backdrop.catalog.components.LiquidBottomTabs
-import com.example.liquidglass.backdrop.drawBackdrop
-import com.example.liquidglass.backdrop.effects.blur
-import com.example.liquidglass.backdrop.effects.lens
-import com.example.liquidglass.backdrop.effects.vibrancy
+import kotlinx.coroutines.launch
 
 private val Background = Brush.verticalGradient(
-    0f to Color(0xFF090B1A),
-    0.45f to Color(0xFF1A1038),
-    1f to Color(0xFF3B0F45),
+    0f to Color(0xFF070A18),
+    0.5f to Color(0xFF141033),
+    1f to Color(0xFF34103F),
 )
 
-private data class DemoAlbum(
+private data class Anime(
     val title: String,
-    val artist: String,
+    val eps: String,
+    val genre: String,
     val colors: List<Color>,
 )
 
@@ -78,20 +79,44 @@ private class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                LiquidGlassScreen()
+                AnimeHome()
             }
         }
     }
 }
 
 @Composable
-private fun LiquidGlassScreen() {
-    // One recording of everything behind the chrome; every glass surface samples it.
+private fun AnimeHome() {
     val backdrop = rememberLayerBackdrop()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
 
+    val collapsed by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80
+        }
+    }
+
+    val tabs = remember {
+        listOf(
+            GlassTab("Beranda", Icons.Filled.Home),
+            GlassTab("Jelajah", Icons.Filled.Search),
+            GlassTab("Jadwal", Icons.Filled.DateRange),
+            GlassTab("Profil", Icons.Filled.Person),
+        )
+    }
+    val nowPlaying = remember {
+        NowPlaying(
+            title = "Jujutsu Kaisen",
+            subtitle = "Eps 5 · 12:34 / 24:00",
+            progress = 0.52f,
+            thumbnail = listOf(Color(0xFF2A2D6E), Color(0xFF7C4DFF)),
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
-        // ---- Content behind the glass (recorded by layerBackdrop) ----
+        // Everything the glass samples, recorded once.
         Box(
             Modifier
                 .fillMaxSize()
@@ -99,36 +124,32 @@ private fun LiquidGlassScreen() {
                 .layerBackdrop(backdrop)
         ) {
             ColorBlobs()
-            AlbumList()
+            AnimeList(listState)
         }
 
-        // ---- Floating chrome ----
-        Column(
-            Modifier
+        LiquidGlassChrome(
+            backdrop = backdrop,
+            tabs = tabs,
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            collapsed = collapsed,
+            onExpandRequest = { scope.launch { listState.animateScrollToItem(0) } },
+            nowPlaying = nowPlaying,
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MiniPlayerGlass(backdrop)
-            BottomNavGlass(
-                backdrop = backdrop,
-                selectedTab = selectedTab,
-                onSelect = { selectedTab = it },
-            )
-        }
+        )
     }
 }
 
-/** Soft colour blobs so the refraction/lens has something to bend. */
 @Composable
 private fun ColorBlobs() {
     Canvas(Modifier.fillMaxSize()) {
         val blobs = listOf(
-            Triple(Offset(size.width * 0.15f, size.height * 0.12f), size.minDimension * 0.55f, Color(0xFF4F6BFF)),
-            Triple(Offset(size.width * 0.95f, size.height * 0.28f), size.minDimension * 0.5f, Color(0xFFFF3D81)),
-            Triple(Offset(size.width * 0.5f, size.height * 0.75f), size.minDimension * 0.7f, Color(0xFF00D1C1)),
+            Triple(Offset(size.width * 0.12f, size.height * 0.10f), size.minDimension * 0.6f, Color(0xFF3A5BFF)),
+            Triple(Offset(size.width * 1.0f, size.height * 0.30f), size.minDimension * 0.55f, Color(0xFFFF2E7E)),
+            Triple(Offset(size.width * 0.5f, size.height * 0.72f), size.minDimension * 0.75f, Color(0xFF00C2B2)),
         )
         blobs.forEach { (center, radius, color) ->
             drawCircle(
@@ -145,168 +166,148 @@ private fun ColorBlobs() {
 }
 
 @Composable
-private fun AlbumList() {
-    val albums = remember {
+private fun AnimeList(listState: LazyListState) {
+    val continueWatching = remember {
         listOf(
-            DemoAlbum("Midnight Drive", "Neon Coast", listOf(Color(0xFF2A2D6E), Color(0xFF7C4DFF))),
-            DemoAlbum("Solar Fields", "Aurora", listOf(Color(0xFFB71C4A), Color(0xFFFF7A45))),
-            DemoAlbum("Deep Current", "Tide", listOf(Color(0xFF0B4F6C), Color(0xFF01BAEF))),
-            DemoAlbum("Paper Planes", "Lumen", listOf(Color(0xFF3E1F47), Color(0xFFE45A8B))),
-            DemoAlbum("Glass Garden", "Verdant", listOf(Color(0xFF14532D), Color(0xFF4ADE80))),
-            DemoAlbum("Afterglow", "Ember", listOf(Color(0xFF7C2D12), Color(0xFFFBBF24))),
+            Anime("Solo Leveling", "Eps 12", "Action", listOf(Color(0xFF1B2A6B), Color(0xFF6D4AFF))),
+            Anime("Frieren", "Eps 8", "Fantasy", listOf(Color(0xFF0E4D45), Color(0xFF3ED6A8))),
+            Anime("Blue Lock", "Eps 20", "Sports", listOf(Color(0xFF0B3C5D), Color(0xFF1E88E5))),
+            Anime("Oshi no Ko", "Eps 3", "Drama", listOf(Color(0xFF5A1240), Color(0xFFE0457B))),
+        )
+    }
+    val latest = remember {
+        listOf(
+            Anime("Kaiju No. 8", "Eps 9", "Action", listOf(Color(0xFF3B1E12), Color(0xFFE07B39))),
+            Anime("Dandadan", "Eps 6", "Comedy", listOf(Color(0xFF4A2A6B), Color(0xFFB06DFF))),
+            Anime("Wind Breaker", "Eps 11", "Action", listOf(Color(0xFF123A5A), Color(0xFF37A6E0))),
+            Anime("Apothecary Diaries", "Eps 15", "Mystery", listOf(Color(0xFF4A3B12), Color(0xFFE0B84A))),
+            Anime("Jujutsu Kaisen", "Eps 5", "Action", listOf(Color(0xFF2A2D6E), Color(0xFF7C4DFF))),
         )
     }
 
     LazyColumn(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 20.dp, end = 20.dp, top = 24.dp, bottom = 260.dp
-        ),
+        state = listState,
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(top = 22.dp, bottom = 220.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Column(Modifier.padding(bottom = 6.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Text("AniGlass", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Liquid Glass",
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "Bottom bar gaya Convx / Kyant backdrop",
+                    "Nonton anime, bar-nya liquid glass",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 14.sp,
                 )
             }
         }
-        items(albums.size) { index ->
-            AlbumCard(albums[index])
+
+        item {
+            SectionTitle("Lanjut Nonton", Modifier.padding(horizontal = 20.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(continueWatching.size) { index ->
+                    PosterCard(continueWatching[index])
+                }
+            }
+        }
+
+        item { SectionTitle("Update Terbaru", Modifier.padding(horizontal = 20.dp)) }
+
+        items(latest.size) { index ->
+            EpisodeRow(latest[index], Modifier.padding(horizontal = 20.dp))
         }
     }
 }
 
 @Composable
-private fun AlbumCard(album: DemoAlbum) {
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = Color.White,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(bottom = 10.dp),
+    )
+}
+
+@Composable
+private fun PosterCard(anime: Anime) {
+    Box(
+        Modifier
+            .size(width = 138.dp, height = 190.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(anime.colors)),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(76.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp),
+        ) {
+            Text(anime.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(anime.eps, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(Color.Black.copy(alpha = 0.35f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(anime.genre, color = Color.White, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(anime: Anime, modifier: Modifier = Modifier) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(112.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(album.colors))
-            .padding(14.dp),
+            .height(96.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(12.dp)
+            .then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(84.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.14f)),
+                .size(width = 62.dp, height = 72.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(anime.colors)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
+            Icon(Icons.Filled.PlayArrow, null, tint = Color.White.copy(alpha = 0.9f))
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(album.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(album.artist, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-        }
-    }
-}
-
-/** Small glass pill above the bar, same material as the nav bar. */
-@Composable
-private fun MiniPlayerGlass(backdrop: com.example.liquidglass.backdrop.Backdrop) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { RoundedCornerShape(percent = 50) },
-                effects = {
-                    vibrancy()
-                    blur(18f.dp.toPx())
-                    lens(20f.dp.toPx(), 20f.dp.toPx())
-                },
-                onDrawSurface = { drawRect(Color(0x2E000000)) },
+            Text(anime.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                "${anime.eps} · ${anime.genre}",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                maxLines = 1,
             )
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFF00D1C1))))
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Midnight Drive", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Neon Coast", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
         }
         Box(
             Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(percent = 50))
-                .background(Color.White.copy(alpha = 0.18f)),
+                .background(Color.White.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.PlayArrow, null, tint = Color.White)
         }
-    }
-}
-
-private data class Tab(val label: String, val icon: ImageVector)
-
-@Composable
-private fun BottomNavGlass(
-    backdrop: com.example.liquidglass.backdrop.Backdrop,
-    selectedTab: Int,
-    onSelect: (Int) -> Unit,
-) {
-    val tabs = remember {
-        listOf(
-            Tab("Beranda", Icons.Filled.Home),
-            Tab("Cari", Icons.Filled.Search),
-            Tab("Favorit", Icons.Filled.Favorite),
-            Tab("Profil", Icons.Filled.Person),
-        )
-    }
-
-    LiquidBottomTabs(
-        selectedTabIndex = { selectedTab },
-        onTabSelected = { onSelect(it) },
-        backdrop = backdrop,
-        tabsCount = tabs.size,
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = Color(0x33000000),
-        height = 74.dp,
-    ) {
-        tabs.forEachIndexed { index, tab ->
-            LiquidBottomTab(onClick = { onSelect(index) }) {
-                Icon(
-                    imageVector = tab.icon,
-                    contentDescription = tab.label,
-                    tint = Color.White.copy(alpha = 0.92f),
-                )
-                Text(
-                    text = tab.label,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun PreviewScreen() {
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        LiquidGlassScreen()
     }
 }
