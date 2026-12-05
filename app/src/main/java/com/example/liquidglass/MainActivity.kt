@@ -91,6 +91,7 @@ private fun AnimeHome() {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
 
     val collapsed by remember {
         derivedStateOf {
@@ -101,7 +102,7 @@ private fun AnimeHome() {
     val tabs = remember {
         listOf(
             GlassTab("Beranda", Icons.Filled.Home),
-            GlassTab("Jelajah", Icons.Filled.Search),
+            GlassTab("Jelajah", Icons.Filled.Search, isSearch = true),
             GlassTab("Jadwal", Icons.Filled.DateRange),
             GlassTab("Profil", Icons.Filled.Person),
         )
@@ -124,7 +125,7 @@ private fun AnimeHome() {
                 .layerBackdrop(backdrop)
         ) {
             ColorBlobs()
-            AnimeList(listState)
+            AnimeList(listState, query)
         }
 
         LiquidGlassChrome(
@@ -134,6 +135,7 @@ private fun AnimeHome() {
             onSelect = { selectedTab = it },
             collapsed = collapsed,
             onExpandRequest = { scope.launch { listState.animateScrollToItem(0) } },
+            onSearchQuery = { query = it },
             nowPlaying = nowPlaying,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -166,7 +168,7 @@ private fun ColorBlobs() {
 }
 
 @Composable
-private fun AnimeList(listState: LazyListState) {
+private fun AnimeList(listState: LazyListState, query: String) {
     val continueWatching = remember {
         listOf(
             Anime("Solo Leveling", "Eps 12", "Action", listOf(Color(0xFF1B2A6B), Color(0xFF6D4AFF))),
@@ -183,6 +185,15 @@ private fun AnimeList(listState: LazyListState) {
             Anime("Apothecary Diaries", "Eps 15", "Mystery", listOf(Color(0xFF4A3B12), Color(0xFFE0B84A))),
             Anime("Jujutsu Kaisen", "Eps 5", "Action", listOf(Color(0xFF2A2D6E), Color(0xFF7C4DFF))),
         )
+    }
+
+    val all = continueWatching + latest
+    val results = if (query.isBlank()) {
+        null
+    } else {
+        all.filter {
+            it.title.contains(query, ignoreCase = true) || it.genre.contains(query, ignoreCase = true)
+        }
     }
 
     LazyColumn(
@@ -202,22 +213,34 @@ private fun AnimeList(listState: LazyListState) {
             }
         }
 
-        item {
-            SectionTitle("Lanjut Nonton", Modifier.padding(horizontal = 20.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(continueWatching.size) { index ->
-                    PosterCard(continueWatching[index])
+        if (results != null) {
+            item {
+                SectionTitle(
+                    if (results.isEmpty()) "Tidak ada hasil untuk \"$query\"" else "Hasil untuk \"$query\"",
+                    Modifier.padding(horizontal = 20.dp),
+                )
+            }
+            items(results.size) { index ->
+                EpisodeRow(results[index], Modifier.padding(horizontal = 20.dp))
+            }
+        } else {
+            item {
+                SectionTitle("Lanjut Nonton", Modifier.padding(horizontal = 20.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(continueWatching.size) { index ->
+                        PosterCard(continueWatching[index])
+                    }
                 }
             }
-        }
 
-        item { SectionTitle("Update Terbaru", Modifier.padding(horizontal = 20.dp)) }
+            item { SectionTitle("Update Terbaru", Modifier.padding(horizontal = 20.dp)) }
 
-        items(latest.size) { index ->
-            EpisodeRow(latest[index], Modifier.padding(horizontal = 20.dp))
+            items(latest.size) { index ->
+                EpisodeRow(latest[index], Modifier.padding(horizontal = 20.dp))
+            }
         }
     }
 }

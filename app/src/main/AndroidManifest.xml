@@ -3,7 +3,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="Liquid Glass"
+        android:label="AniGlass"
         android:supportsRtl="true"
         android:theme="@style/Theme.LiquidGlass">
 
