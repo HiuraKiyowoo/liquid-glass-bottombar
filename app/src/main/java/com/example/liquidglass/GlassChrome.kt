@@ -1,20 +1,24 @@
 /*
  * Liquid-glass bottom chrome: a folding tab bar with an integrated "now playing"
- * pill and a standalone search circle that morphs into a search field. Ported in
- * behaviour from cosmictaserdev-creator/Convx (FloatingTabBar + FoldGeometry +
- * AppFloatingNavBar + NavBarSearchInputBar) and re-skinned to Convx's iOS-26
- * glass tokens (near-black page, white-lift glass, red system accent).
+ * pill and a standalone search circle that morphs into a search field.
+ *
+ * Behaviour ported from cosmictaserdev-creator/Convx (FloatingTabBar +
+ * AppFloatingNavBar + NavBarSearchInputBar) and re-skinned to its iOS-26 glass
+ * tokens. The press/drag physics live in GlassMotion.kt and follow Convx's
+ * `LiquidBottomTabs`: a floating selection puck whose own lens grows under the
+ * finger (chromatic aberration included), a whole-pill swell, and horizontal
+ * drag to throw the puck between tabs.
  *
  * Self-contained: only depends on the vendored Kyant0/backdrop engine in
  * com.example.liquidglass.backdrop.
  *
  * Fold = 0 expanded:
  *   [ now-playing pill ...................... ]
- *   [ Home  Schedule  Profile ]  ( search )
+ *   [ Beranda   Jadwal   Profil ]  ( search )
  * Fold = 1 collapsed (scrolled down):
- *   [ Home ] [ ....... now-playing ....... ]
+ *   [ Beranda ] [ ...... now-playing ...... ]
  * Search open:
- *   [ Home ] [ <  cari anime ..........  x ]
+ *   [ Beranda ] [ <  cari anime ........  x ]
  */
 package com.example.liquidglass
 
@@ -59,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +78,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -89,6 +96,9 @@ import com.example.liquidglass.backdrop.drawBackdrop
 import com.example.liquidglass.backdrop.effects.blur
 import com.example.liquidglass.backdrop.effects.lens
 import com.example.liquidglass.backdrop.effects.vibrancy
+import com.example.liquidglass.backdrop.highlight.Highlight
+import com.example.liquidglass.backdrop.shadow.InnerShadow
+import com.example.liquidglass.backdrop.shadow.Shadow
 
 private val Capsule = RoundedCornerShape(percent = 50)
 private val RowHeight = 56.dp
@@ -100,7 +110,6 @@ internal val GlassAccent = Color(0xFFFF453A)
 /** White lift over near-black, not a dark smoke (Convx BaseSurfaceOpacityDark ~0.15). */
 private val GlassFill = Color(0x29FFFFFF)
 private val GlassStroke = Color(0x26FFFFFF)
-private val Puck = Color(0x3A000000)
 
 data class GlassTab(
     val label: String,
@@ -193,6 +202,21 @@ fun LiquidGlassChrome(
     val q = maxOf(p, s)
     val selected = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
 
+    val scope = rememberCoroutineScope()
+    val press = remember(scope) {
+        GlassPress(
+            scope = scope,
+            initialValue = selected.toFloat(),
+            range = 0f..(tabs.size - 1).coerceAtLeast(0).toFloat(),
+        )
+    }
+    press.onSettled = { index -> onSelect(index.toInt().coerceIn(0, tabs.size - 1)) }
+    press.onTap = { index -> onSelect(index.coerceIn(0, tabs.size - 1)) }
+    // External selection (tap, or a change from elsewhere) drives the puck.
+    LaunchedEffect(selected) {
+        press.animateToValue(selected.toFloat())
+    }
+
     BoxWithConstraints(modifier.imePadding()) {
         val fullWidth = maxWidth
         val circle = RowHeight
@@ -207,6 +231,13 @@ fun LiquidGlassChrome(
         val circleX = fullWidth - circle
         val searchWidth = lerp(circle, navExpandedWidth, s)
         val searchX = lerp(circleX, circle + ChromeGap, s)
+
+        // Tab slot width feeds the drag's pixels-per-tab mapping.
+        val density = LocalDensity.current
+        val tabCount = tabs.size.coerceAtLeast(1)
+        val slotPx = with(density) { ((navExpandedWidth - 8.dp) / tabCount).toPx() }
+        LaunchedEffect(slotPx) { press.pxPerTab = slotPx }
+        LaunchedEffect(p, s) { press.enabled = p < 0.5f && s < 0.5f }
 
         Box(Modifier.fillMaxWidth().height(totalHeight)) {
             if (nowPlaying != null) {
@@ -228,6 +259,7 @@ fun LiquidGlassChrome(
                 onSelect = onSelect,
                 fold = q,
                 expandedWidth = navExpandedWidth,
+                press = press,
                 onExpandRequest = onExpandRequest,
                 modifier = Modifier
                     .offset(x = 0.dp, y = navY)
@@ -281,70 +313,152 @@ private fun NavPill(
     onSelect: (Int) -> Unit,
     fold: Float,
     expandedWidth: Dp,
+    press: GlassPress,
     onExpandRequest: () -> Unit,
     modifier: Modifier,
 ) {
     val tabsAlpha = (1f - fold * 1.6f).coerceIn(0f, 1f)
     val leftAlpha = ((fold - 0.42f) * 1.7f).coerceIn(0f, 1f)
     val noRipple = remember { MutableInteractionSource() }
+    val tabCount = tabs.size.coerceAtLeast(1)
+    val slot = (expandedWidth - 8.dp) / tabCount
 
-    GlassPill(backdrop, Capsule, modifier) {
-        // Expanded: every tab across the full width.
-        Row(
-            Modifier
-                .width(expandedWidth)
-                .fillMaxHeight()
-                .alpha(tabsAlpha)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                ChromeTab(
-                    tab = tab,
-                    selected = index == selectedIndex,
-                    onClick = { onSelect(index) },
-                )
+    // The puck is a SIBLING of the glass, not a child: GlassPill clips to the
+    // capsule, and a clipped puck cannot swell past the bar edge. That spill is
+    // exactly the "bar grows while you hold it" read in the reference.
+    Box(
+        modifier.graphicsLayer {
+            // Whole-bar swell, Convx's layerBlock: +16dp of width at full press.
+            val p = press.pressProgress
+            val w = size.width.coerceAtLeast(1f)
+            val grow = 1f + (16.dp.toPx() / w) * p
+            scaleX = grow
+            scaleY = 1f + (grow - 1f) * 0.5f
+        },
+    ) {
+        GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .width(expandedWidth)
+                    .fillMaxHeight()
+                    .alpha(tabsAlpha)
+                    .padding(horizontal = 4.dp)
+                    .then(press.modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    ChromeTab(
+                        tab = tab,
+                        selected = index == selectedIndex,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
             }
-        }
 
-        // Collapsed / searching: only the selected tab, centred in the capsule.
-        val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
-        Box(
-            Modifier
-                .fillMaxSize()
-                .alpha(leftAlpha)
-                .clickable(
-                    interactionSource = noRipple,
-                    indication = null,
-                    enabled = fold > 0.5f,
-                    onClick = onExpandRequest,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (leftTab != null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
-                    Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            // Collapsed / searching: only the selected tab, centred in the capsule.
+            val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .alpha(leftAlpha)
+                    .clickable(
+                        interactionSource = noRipple,
+                        indication = null,
+                        enabled = fold > 0.5f,
+                        onClick = onExpandRequest,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (leftTab != null) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
+
+        // Puck over the labels: its fill is ~10% white so the selected glyph
+        // stays readable through it, as in Convx.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .alpha(tabsAlpha)
+                .padding(horizontal = 4.dp, vertical = 5.dp),
+        ) {
+            SelectionPuck(
+                backdrop = backdrop,
+                press = press,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(slot)
+                    .graphicsLayer {
+                        translationX = (slot * press.value).toPx()
+                        scaleX = press.scaleX
+                        scaleY = press.scaleY
+                    },
+            )
+        }
     }
+}
+
+/**
+ * The selection puck: its own glass layer so it can grow a *lens* under the
+ * finger, exactly like Convx's LiquidBottomTabs indicator — refraction plus
+ * chromatic aberration, both scaled by press progress, plus a soft shadow and
+ * an inner shadow that only exist while pressed.
+ */
+@Composable
+private fun SelectionPuck(
+    backdrop: Backdrop,
+    press: GlassPress,
+    modifier: Modifier,
+) {
+    Box(
+        modifier
+            .clip(Capsule)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule },
+                effects = {
+                    val progress = press.pressProgress
+                    vibrancy()
+                    // The lens itself only exists while pressed: at rest the puck
+                    // is a plain tinted lozenge, on touch it turns into glass.
+                    lens(
+                        refractionHeight = 12f.dp.toPx() * progress,
+                        refractionAmount = 16f.dp.toPx() * progress,
+                        chromaticAberration = true,
+                    )
+                },
+                highlight = {
+                    Highlight.Default.copy(alpha = 0.35f + 0.65f * press.pressProgress)
+                },
+                shadow = {
+                    Shadow(radius = 10.dp, alpha = 0.35f * press.pressProgress)
+                },
+                innerShadow = {
+                    InnerShadow(radius = 6.dp, alpha = 0.5f * press.pressProgress)
+                },
+                onDrawSurface = {
+                    // Tint fades as the lens takes over, so the pressed puck reads
+                    // as glass rather than a grey pill on top of glass.
+                    drawRect(Color.White.copy(alpha = 0.10f * (1f - press.pressProgress)))
+                    drawRect(Color.Black.copy(alpha = 0.06f * press.pressProgress))
+                },
+            ),
+    )
 }
 
 @Composable
 private fun ChromeTab(
     tab: GlassTab,
     selected: Boolean,
-    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tint = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
     Column(
-        modifier = Modifier
-            .clip(Capsule)
-            .background(if (selected) Puck else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+        modifier = modifier.padding(vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
