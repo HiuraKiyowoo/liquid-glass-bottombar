@@ -58,7 +58,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +69,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -384,13 +382,14 @@ private fun NavPill(
         }
     }
 
-    // Records the bar's own tab row (glyphs over a glass sample). The puck
-    // refracts page + row together; sampling only the page is exactly what
-    // makes a selection pill look like a blurred blob instead of glass.
+    // Two recording layers, both fed by the bar itself:
+    //  - surfaceBackdrop: the bar's own glass, faded into the puck on press;
+    //  - tabsBackdrop: the accent-tinted glyphs, refracted inside the puck.
+    // The puck is nothing but these two + the page. That is the whole trick.
     val tabsBackdrop = rememberLayerBackdrop()
-    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
-    val pressed by remember(press) {
-        derivedStateOf { press.pressProgress > 0f || press.longPressProgress > 0f }
+    val surfaceBackdrop = rememberLayerBackdrop()
+    val puckBackdrop = remember(backdrop, surfaceBackdrop, press) {
+        SurfaceFadeBackdrop(backdrop, surfaceBackdrop) { press.pressProgress }
     }
 
     // The puck is a SIBLING of the glass, not a child: the glass engine masks
@@ -406,115 +405,101 @@ private fun NavPill(
             scaleY = 1f + (grow - 1f) * 0.5f
         },
     ) {
-        GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
-            // Additive finger sheen over the whole surface (glass lighting up
-            // where it is touched), drawn above the material, below the glyphs.
-            Box(Modifier.fillMaxSize().then(press.sheen))
+        // The nav surface, recorded so the puck can re-use the same material.
+        Box(Modifier.fillMaxSize().layerBackdrop(surfaceBackdrop)) {
+            GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
+                // Additive finger sheen: the surface lights up where touched.
+                Box(Modifier.fillMaxSize().then(press.sheen))
 
-            Row(
-                Modifier
-                    .width(expandedWidth)
-                    .fillMaxHeight()
-                    .alpha(tabsAlpha)
-                    .padding(horizontal = 4.dp)
-                    .then(press.modifier),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    ChromeTab(
-                        tab = tab,
-                        selected = index == selectedIndex,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                // Selected glyph grows with the press, in sync
-                                // with the puck, so it reads as one object.
-                                val s = if (index == selectedIndex) {
-                                    1f + 0.12f * press.pressProgress
-                                } else {
-                                    1f
-                                }
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
-                    )
-                }
-            }
-
-            // Hidden copy of the same row, drawn over its own glass sample and
-            // tinted with the accent. alpha(0f) hides it; layerBackdrop still
-            // records every pixel into [tabsBackdrop] for the puck to refract.
-            // Only composed while pressed — an idle lens pass is wasted work.
-            if (pressed) {
                 Row(
                     Modifier
                         .width(expandedWidth)
                         .fillMaxHeight()
-                        .clearAndSetSemantics {}
-                        .alpha(0f)
-                        .layerBackdrop(tabsBackdrop)
+                        .alpha(tabsAlpha)
                         .padding(horizontal = 4.dp)
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { Capsule },
-                            effects = {
-                                vibrancy()
-                                blur(GlassSpec.CopyBlur.toPx())
-                                lens(GlassSpec.CopyLensHeight.toPx(), GlassSpec.CopyLensAmount.toPx())
-                            },
-                            highlight = null,
-                            shadow = null,
-                        )
-                        // After drawBackdrop: tints the glyphs, not the sample.
-                        .graphicsLayer { colorFilter = ColorFilter.tint(GlassAccent) },
+                        .then(press.modifier),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.forEachIndexed { index, tab ->
                         ChromeTab(
                             tab = tab,
                             selected = index == selectedIndex,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    // Selected glyph grows with the press, in
+                                    // sync with the puck: one object, not two.
+                                    val s = if (index == selectedIndex) {
+                                        1f + 0.12f * press.pressProgress
+                                    } else {
+                                        1f
+                                    }
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
                         )
                     }
                 }
-            }
 
-            // Collapsed / searching: only the selected tab, centred in the capsule.
-            val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .alpha(leftAlpha)
-                    .clickable(
-                        interactionSource = noRipple,
-                        indication = null,
-                        enabled = fold > 0.5f,
-                        onClick = onExpandRequest,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (leftTab != null) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
-                        Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                // Collapsed / searching: only the selected tab, centred.
+                val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .alpha(leftAlpha)
+                        .clickable(
+                            interactionSource = noRipple,
+                            indication = null,
+                            enabled = fold > 0.5f,
+                            onClick = onExpandRequest,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (leftTab != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
+                            Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
         }
 
-        // Puck over the labels: its fill is ~10% white so the selected glyph
-        // stays readable through it, as in Convx.
+        // Hidden accent copy of the same row. Glyphs only (no surface), so the
+        // tint maps 1:1 onto the icons; alpha(0f) hides it while layerBackdrop
+        // records it. This is what the puck's second layer refracts.
+        Row(
+            Modifier
+                .width(expandedWidth)
+                .fillMaxHeight()
+                .clearAndSetSemantics {}
+                .alpha(0f)
+                .layerBackdrop(tabsBackdrop)
+                .padding(horizontal = 4.dp)
+                .graphicsLayer { colorFilter = ColorFilter.tint(GlassAccent) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                ChromeTab(
+                    tab = tab,
+                    selected = index == selectedIndex,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        }
+
+        // Puck over the labels. Two layers, see SelectionPuck.
         Box(
             Modifier
                 .fillMaxSize()
                 .alpha(tabsAlpha)
-                .padding(horizontal = 4.dp, vertical = 5.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
             SelectionPuck(
-                backdrop = backdrop,
-                combinedBackdrop = combinedBackdrop,
+                backdrop = puckBackdrop,
+                tabsBackdrop = tabsBackdrop,
                 pressProgress = press.pressProgress,
                 modifier = Modifier
                     .fillMaxHeight()
@@ -534,8 +519,8 @@ private fun NavPill(
             val heldIndex = press.heldIndex
             if (heldIndex != null && press.longPressProgress > 0.01f) {
                 SelectionPuck(
-                    backdrop = backdrop,
-                    combinedBackdrop = combinedBackdrop,
+                    backdrop = puckBackdrop,
+                    tabsBackdrop = tabsBackdrop,
                     pressProgress = press.longPressProgress,
                     modifier = Modifier
                         .fillMaxHeight()
@@ -548,68 +533,82 @@ private fun NavPill(
 }
 
 /**
- * The selection puck: its own glass layer so it can grow a *lens* under the
- * finger, exactly like Convx's LiquidBottomTabs indicator — refraction plus
- * chromatic aberration, both scaled by press progress, plus a soft shadow and
- * an inner shadow that only exist while pressed.
+ * The selection puck, built from two stacked layers:
+ *
+ *  A. the glass body — the page, with the bar's own surface faded in by press,
+ *     frosted at rest (8dp blur) and optically sharp + lensed while pressed;
+ *  B. the bar's accent-tinted glyphs, recorded separately, put through the same
+ *     lens — this is what makes the icon bend inside the pill.
+ *
+ * Layer B is the one people forget. Refracting only the page makes the puck look
+ * like a blurry disc; refracting the UI that sits under it is what reads as glass.
  */
 @Composable
 private fun SelectionPuck(
     backdrop: Backdrop,
-    combinedBackdrop: Backdrop,
+    tabsBackdrop: Backdrop,
     pressProgress: Float,
     modifier: Modifier,
 ) {
-    // At rest: a flat wash. Pressed: the lens appears, sampling BOTH the page
-    // and the bar's own tinted tab row (combinedBackdrop), so the glyphs under
-    // the puck bend — that is the part that reads as glass.
-    if (pressProgress <= 0.01f) {
-        Box(
-            modifier.drawWithCache {
-                val outline = Capsule.createOutline(size, layoutDirection, this)
-                onDrawBehind {
-                    drawOutline(outline, Color.White.copy(alpha = GlassSpec.PuckRestWash))
-                }
-            },
-        )
-        return
-    }
-
     val progress = pressProgress.coerceIn(0f, 1f)
-    Box(
-        modifier.drawBackdrop(
-            backdrop = combinedBackdrop,
-            shape = { Capsule },
-            effects = {
-                lens(
-                    refractionHeight = GlassSpec.PuckLensHeight.toPx() * progress,
-                    refractionAmount = GlassSpec.PuckLensAmount.toPx() * progress,
-                    // depthEffect bends along the surface normal as well as the
-                    // SDF gradient — without it the warp is a flat smear.
-                    depthEffect = true,
-                    chromaticAberration = true,
-                    chromaticAberrationAmount = GlassSpec.PuckAberration,
-                )
-            },
-            highlight = {
-                Highlight(width = GlassSpec.PuckRimWidth, alpha = progress)
-            },
-            shadow = null,
-            innerShadow = {
-                InnerShadow(
-                    radius = GlassSpec.PuckInnerShadowRadius * progress,
-                    color = Color.Black.copy(alpha = GlassSpec.PuckInnerShadowAlpha),
-                    alpha = progress,
-                )
-            },
-            onDrawSurface = {
-                // The rest wash fades out while the lens takes over; a hint of
-                // shade keeps the glyph beneath readable through the glass.
-                drawRect(Color.White.copy(alpha = GlassSpec.PuckRestWash * (1f - progress)))
-                drawRect(Color.Black.copy(alpha = GlassSpec.PuckPressedShade * progress))
-            },
-        ),
-    )
+
+    Box(modifier) {
+        // Layer A — the glass body: the page (with the bar's surface faded in
+        // as you press), frosted at rest, optically sharp and lensed on press.
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { Capsule },
+                    effects = {
+                        vibrancy()
+                        // Blur fades to zero while the lens grows: frosted at
+                        // rest, sharp refraction under the finger.
+                        blur(GlassSpec.PuckRestBlur.toPx() * (1f - progress))
+                        lens(
+                            refractionHeight = GlassSpec.PuckLensHeight.toPx() * progress,
+                            refractionAmount = GlassSpec.PuckLensAmount.toPx() * progress,
+                            chromaticAberration = true,
+                            chromaticAberrationAmount = GlassSpec.PuckAberration,
+                        )
+                    },
+                    highlight = { Highlight.Default.copy(alpha = progress) },
+                    shadow = { Shadow(alpha = progress) },
+                    innerShadow = {
+                        InnerShadow(radius = GlassSpec.PuckInnerShadowRadius * progress, alpha = progress)
+                    },
+                    onDrawSurface = {
+                        // The rest wash clears as the lens takes over; a hint of
+                        // shade keeps the glyph beneath readable through glass.
+                        drawRect(Color.White.copy(alpha = GlassSpec.PuckRestWash * (1f - progress)))
+                        drawRect(Color.Black.copy(alpha = GlassSpec.PuckPressedShade * progress))
+                    },
+                ),
+        )
+
+        // Layer B — the bar's own glyphs, accent-tinted and recorded, refracted
+        // by the same lens. This is the layer that makes the icon bend inside
+        // the pill; without it the puck is just a blurry disc.
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBackdrop(
+                    backdrop = tabsBackdrop,
+                    shape = { Capsule },
+                    effects = {
+                        lens(
+                            refractionHeight = GlassSpec.PuckLensHeight.toPx() * progress,
+                            refractionAmount = GlassSpec.PuckLensAmount.toPx() * progress,
+                            chromaticAberration = true,
+                            chromaticAberrationAmount = GlassSpec.PuckAberration,
+                        )
+                    },
+                    highlight = null,
+                    shadow = null,
+                ),
+        )
+    }
 }
 
 @Composable

@@ -23,11 +23,19 @@ package com.example.liquidglass
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.liquidglass.backdrop.Backdrop
 
 /** Tuning knobs for the glass material. Change here, not at call sites. */
 internal object GlassSpec {
@@ -62,7 +70,7 @@ internal object GlassSpec {
     val PuckLensHeight = 10.dp
     val PuckLensAmount = 14.dp
     const val PuckAberration = 0.5f
-    val PuckRimWidth = 1.dp
+    val PuckRimWidth = 0.5.dp
     val PuckInnerShadowRadius = 8.dp
     const val PuckInnerShadowAlpha = 0.15f
 
@@ -70,10 +78,12 @@ internal object GlassSpec {
     const val PuckRestWash = 0.10f
     const val PuckPressedShade = 0.03f
 
-    /** Copy layer the puck refracts: cheaper blur, stronger lens. */
-    val CopyBlur = 4.dp
-    val CopyLensHeight = 24.dp
-    val CopyLensAmount = 24.dp
+    /**
+     * Blur under the puck at rest. It fades to zero as the press lens grows,
+     * so the surface goes from frosted to optically sharp exactly when the
+     * refraction appears. This crossfade is what makes the press read.
+     */
+    val PuckRestBlur = 8.dp
 }
 
 /**
@@ -89,3 +99,43 @@ internal fun Modifier.outerRim(shape: Shape, width: Dp, color: Color): Modifier 
         val stroke = Stroke(width = width.toPx())
         onDrawBehind { drawOutline(outline, color = color, style = stroke) }
     }
+
+/**
+ * A backdrop that is the page, with the bar's own recorded surface faded in on
+ * top as the press grows.
+ *
+ * Why: the selection pill must look like a thicker slice of the *same* glass,
+ * not a separate lens hovering over the page. At rest you see the page through
+ * it; fully pressed it is the bar's own material, then lensed.
+ */
+internal class SurfaceFadeBackdrop(
+    private val page: Backdrop,
+    private val surface: Backdrop,
+    private val fade: () -> Float,
+) : Backdrop {
+
+    override val isCoordinatesDependent: Boolean
+        get() = page.isCoordinatesDependent || surface.isCoordinatesDependent
+
+    private val paint = Paint()
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        with(page) { drawBackdrop(density, coordinates, layerBlock) }
+        val alpha = fade().coerceIn(0f, 1f)
+        if (alpha <= 0f) return
+
+        // Composite the surface in its own layer so only its alpha is scaled.
+        paint.alpha = alpha
+        val canvas = drawContext.canvas
+        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        try {
+            with(surface) { drawBackdrop(density, coordinates, layerBlock) }
+        } finally {
+            canvas.restore()
+        }
+    }
+}
