@@ -252,7 +252,9 @@ looking like frosted plastic and starts bending the text under it.
 
 1. `colorControls(saturation = 2f)` **before** `blur` **before** `lens`.
 2. Blur ≤ 8dp. If the bar is over a busy list, 3dp is correct.
-3. Record the bar surface: `Box(Modifier.layerBackdrop(surface)).{ glass }`.
+3. Record the bar **shell**, not the row: `Box(Modifier.layerBackdrop(surface)) { glass }`
+   with the tabs drawn as a *sibling* of that box. If the glyphs are inside the
+   recorded box they are refracted twice and the puck shows the icons twice.
 4. Compose a second, `alpha(0f)` copy of the tab row, `layerBackdrop(tabs)`,
    then `graphicsLayer { colorFilter = ColorFilter.tint(accent) }`.
 5. Puck = two `drawBackdrop`s, same shape: body over `page+surface·p`, glyphs

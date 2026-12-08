@@ -173,8 +173,12 @@ private fun GlassPill(
                     drawRect(Color.White.copy(alpha = GlassSpec.BarBaseLift))
                 },
             ),
-        content = content,
-    )
+    ) {
+        // Children are clipped to the silhouette. The rim and shadow are drawn
+        // by drawBackdrop OUTSIDE this box, so they stay unclipped — which is
+        // the point: a soft shadow that stops at the edge is not a shadow.
+        Box(Modifier.fillMaxSize().clip(shape), content = content)
+    }
 }
 
 @Composable

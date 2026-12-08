@@ -23,8 +23,10 @@ package com.example.liquidglass.snippets
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -128,8 +130,11 @@ fun GlassPill(
                     drawRect(Color.White.copy(alpha = SurfaceLift))
                 },
             ),
-        content = content,
-    )
+    ) {
+        // Content is clipped to the silhouette; the rim and shadow are drawn
+        // by drawBackdrop outside this box, so they remain unclipped.
+        Box(Modifier.fillMaxSize().clip(shape), content = content)
+    }
 }
 
 /*
