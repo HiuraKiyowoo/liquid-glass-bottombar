@@ -2,8 +2,14 @@
 
 A detailed teardown of how
 [Convx](https://github.com/cosmictasterdev-creator/Convx) (GPL-3.0) wires
-**press-and-hold on a liquid-glass tab** into a real action, and how it
-differs from what this demo does.
+**press-and-hold on a liquid-glass tab** into a real action.
+
+> **Status: implemented in this demo.**
+> As of AniGlass 0.5.0 the behaviour below is live, and written from scratch
+> (no GPL code copied): `GlassMotion.kt` owns the hold timer and the
+> `0→1` long-press progress, `GlassChrome.kt` draws a second `SelectionPuck`
+> on the held tab, and `GlassMenu.kt` is the anchored menu. Read this doc as
+> the map of the *Convx* original, and `docs/08` for the porting steps.
 
 Read this if you want: hold a nav item → glass reacts → a context menu grows
 out of *that specific tab*.

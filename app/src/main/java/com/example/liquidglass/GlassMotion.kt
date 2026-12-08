@@ -37,6 +37,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.util.fastFirstOrNull
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -75,6 +77,23 @@ internal class GlassPress(
     private var startFinger = Offset.Zero
     private var travelled = 0f
 
+    /** Fired once a press has been held past the system long-press timeout. */
+    var onLongPress: ((Int) -> Unit)? = null
+
+    /** Haptic tick for the long-press; wired from composition (needs a View). */
+    var onLongPressHaptic: (() -> Unit)? = null
+
+    private val holdAnim = Animatable(0f, 0.001f)
+    private var holdJob: Job? = null
+    private var holdIndex: Int? = null
+    private var longPressFired = false
+
+    /** 0→1 while a long-press lens is shown; 0 when there is none. */
+    val longPressProgress: Float get() = holdAnim.value
+
+    /** Tab currently held (null when not holding). */
+    val heldIndex: Int? get() = holdIndex
+
     /** Pixels per tab slot; the caller keeps this in sync with its measured width. */
     var pxPerTab: Float = 1f
 
@@ -100,6 +119,25 @@ internal class GlassPress(
             onPressStart = { down ->
                 travelled = 0f
                 startFinger = down.position
+                longPressFired = false
+                holdIndex = null
+                holdJob?.cancel()
+                scope.launch { holdAnim.snapTo(0f) }
+                holdJob = scope.launch {
+                    delay(android.view.ViewConfiguration.getLongPressTimeout().toLong())
+                    if (!longPressFired && travelled < TapSlopPx) {
+                        // The held tab is the one under the FINGER, not the puck:
+                        // you can long-press a tab you have not selected yet.
+                        val index = (startFinger.x / pxPerTab.coerceAtLeast(1f))
+                            .roundToInt()
+                            .coerceIn(0, range.endInclusive.roundToInt().coerceAtLeast(0))
+                        longPressFired = true
+                        holdIndex = index
+                        onLongPressHaptic?.invoke()
+                        onLongPress?.invoke(index)
+                        holdAnim.animateTo(1f, spring(0.7f, 420f, 0.001f))
+                    }
+                }
                 scope.launch {
                     launch { pressAnim.animateTo(1f, pressSpec) }
                     launch { scaleXAnim.animateTo(PressedScale, scaleXSpec) }
@@ -109,8 +147,10 @@ internal class GlassPress(
             },
             onMove = { change, dragAmount ->
                 travelled += abs(dragAmount.x)
+                // A hold that turns into a drag is not a long-press.
+                if (travelled > TapSlopPx && !longPressFired) holdJob?.cancel()
                 scope.launch { fingerAnim.snapTo(change.position) }
-                if (enabled && dragAmount.x != 0f) {
+                if (enabled && dragAmount.x != 0f && !longPressFired) {
                     val step = pxPerTab.coerceAtLeast(1f)
                     val next = (valueAnim.targetValue + dragAmount.x / step).coerceIn(range)
                     scope.launch {
@@ -120,14 +160,19 @@ internal class GlassPress(
                 }
             },
             onEnd = { upPosition, wasCancelled ->
-                val tapped = !wasCancelled && travelled < TapSlopPx
+                holdJob?.cancel()
+                if (longPressFired) {
+                    holdIndex = null
+                    scope.launch { holdAnim.animateTo(0f, spring(0.7f, 420f, 0.001f)) }
+                }
+                val tapped = !wasCancelled && travelled < TapSlopPx && !longPressFired
                 if (tapped) {
                     val index = (upPosition.x / pxPerTab.coerceAtLeast(1f))
                         .roundToInt()
                         .coerceIn(0, range.endInclusive.roundToInt())
                     onTap?.invoke(index)
                 }
-                release(animateTravel = !tapped)
+                release(animateTravel = !tapped && !longPressFired)
             },
         )
     }

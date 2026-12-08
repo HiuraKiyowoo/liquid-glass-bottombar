@@ -29,11 +29,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -137,6 +145,49 @@ private fun AnimeHome() {
             onExpandRequest = { scope.launch { listState.animateScrollToItem(0) } },
             onSearchQuery = { query = it },
             nowPlaying = nowPlaying,
+            tabMenu = { index, tab ->
+                // Long-press shortcuts per tab. Each item does something real
+                // (jump back to that tab), so the demo shows the gesture paying off
+                // instead of opening a dead menu.
+                val go: () -> Unit = { selectedTab = index }
+                when (index) {
+                    0 -> listOf(
+                        GlassMenuSection(
+                            header = tab.label,
+                            items = listOf(
+                                GlassMenuItem("Lanjutkan menonton", Icons.Filled.PlayArrow, onClick = go),
+                                GlassMenuItem("Daftar tontonan", Icons.Filled.List, onClick = go),
+                                GlassMenuItem("Favorit", Icons.Filled.Star, onClick = go),
+                            ),
+                        ),
+                    )
+                    1 -> listOf(
+                        GlassMenuSection(
+                            header = tab.label,
+                            items = listOf(
+                                GlassMenuItem("Tandai sudah ditonton", Icons.Filled.Check, onClick = go),
+                                GlassMenuItem("Atur pengingat", Icons.Filled.Notifications, onClick = go),
+                                GlassMenuItem("Segarkan jadwal", Icons.Filled.Refresh, onClick = go),
+                            ),
+                        ),
+                    )
+                    else -> listOf(
+                        GlassMenuSection(
+                            header = tab.label,
+                            items = listOf(
+                                GlassMenuItem("Bagikan profil", Icons.Filled.Share, onClick = go),
+                                GlassMenuItem("Pengaturan", Icons.Filled.Settings, onClick = go),
+                            ),
+                        ),
+                        GlassMenuSection(
+                            items = listOf(
+                                GlassMenuItem("Hapus unduhan", Icons.Filled.Delete, destructive = true, onClick = go),
+                                GlassMenuItem("Keluar", Icons.Filled.ExitToApp, destructive = true, onClick = go),
+                            ),
+                        ),
+                    )
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

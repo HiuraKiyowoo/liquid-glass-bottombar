@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -80,7 +83,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -164,6 +170,7 @@ fun LiquidGlassChrome(
     searchPlaceholder: String = "Cari anime...",
     onSearchQuery: (String) -> Unit = {},
     onSubmitSearch: (String) -> Unit = {},
+    tabMenu: ((Int, GlassTab) -> List<GlassMenuSection>)? = null,
 ) {
     val fold by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
@@ -217,6 +224,13 @@ fun LiquidGlassChrome(
         press.animateToValue(selected.toFloat())
     }
 
+    // Long-press: one nullable state holds both the tab and its window bounds,
+    // so "menu open" needs no second source of truth.
+    var heldTab by remember { mutableStateOf<Pair<Int, Rect>?>(null) }
+    val heldSections = heldTab
+        ?.let { (index, _) -> tabMenu?.invoke(index, tabs.getOrNull(index) ?: return@let null) }
+        .orEmpty()
+
     BoxWithConstraints(modifier.imePadding()) {
         val fullWidth = maxWidth
         val circle = RowHeight
@@ -261,6 +275,11 @@ fun LiquidGlassChrome(
                 expandedWidth = navExpandedWidth,
                 press = press,
                 onExpandRequest = onExpandRequest,
+                onTabLongPress = if (tabMenu == null) {
+                    null
+                } else {
+                    { index, bounds -> heldTab = index to bounds }
+                },
                 modifier = Modifier
                     .offset(x = 0.dp, y = navY)
                     .width(navWidth)
@@ -303,6 +322,12 @@ fun LiquidGlassChrome(
             }
         }
     }
+
+    GlassContextMenu(
+        anchor = heldTab?.second,
+        sections = heldSections,
+        onDismissRequest = { heldTab = null },
+    )
 }
 
 @Composable
@@ -315,6 +340,7 @@ private fun NavPill(
     expandedWidth: Dp,
     press: GlassPress,
     onExpandRequest: () -> Unit,
+    onTabLongPress: ((Int, Rect) -> Unit)?,
     modifier: Modifier,
 ) {
     val tabsAlpha = (1f - fold * 1.6f).coerceIn(0f, 1f)
@@ -322,6 +348,19 @@ private fun NavPill(
     val noRipple = remember { MutableInteractionSource() }
     val tabCount = tabs.size.coerceAtLeast(1)
     val slot = (expandedWidth - 8.dp) / tabCount
+
+    // Window bounds per tab, written from layout and read by the long-press
+    // callback so the menu can grow out of the tab that was actually held.
+    val tabBounds = remember(tabCount) { Array(tabCount) { Rect.Zero } }
+    val haptics = LocalHapticFeedback.current
+    SideEffect {
+        press.onLongPressHaptic = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+        press.onLongPress = onTabLongPress?.let { callback ->
+            { index -> callback(index, tabBounds.getOrElse(index) { Rect.Zero }) }
+        }
+    }
 
     // The puck is a SIBLING of the glass, not a child: GlassPill clips to the
     // capsule, and a clipped puck cannot swell past the bar edge. That spill is
@@ -350,7 +389,10 @@ private fun NavPill(
                     ChromeTab(
                         tab = tab,
                         selected = index == selectedIndex,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
                     )
                 }
             }
@@ -388,7 +430,7 @@ private fun NavPill(
         ) {
             SelectionPuck(
                 backdrop = backdrop,
-                press = press,
+                pressProgress = press.pressProgress,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(slot)
@@ -398,6 +440,20 @@ private fun NavPill(
                         scaleY = press.scaleY
                     },
             )
+
+            // Long-press lens: a second puck on whichever tab is held, driven by
+            // its own 0→1 progress so it can appear on a tab that is NOT selected.
+            val heldIndex = press.heldIndex
+            if (heldIndex != null && press.longPressProgress > 0.01f) {
+                SelectionPuck(
+                    backdrop = backdrop,
+                    pressProgress = press.longPressProgress,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(slot)
+                        .graphicsLayer { translationX = (slot * heldIndex).toPx() },
+                )
+            }
         }
     }
 }
@@ -411,7 +467,7 @@ private fun NavPill(
 @Composable
 private fun SelectionPuck(
     backdrop: Backdrop,
-    press: GlassPress,
+    pressProgress: Float,
     modifier: Modifier,
 ) {
     Box(
@@ -421,7 +477,7 @@ private fun SelectionPuck(
                 backdrop = backdrop,
                 shape = { Capsule },
                 effects = {
-                    val progress = press.pressProgress
+                    val progress = pressProgress
                     vibrancy()
                     // The lens itself only exists while pressed: at rest the puck
                     // is a plain tinted lozenge, on touch it turns into glass.
@@ -432,19 +488,19 @@ private fun SelectionPuck(
                     )
                 },
                 highlight = {
-                    Highlight.Default.copy(alpha = 0.35f + 0.65f * press.pressProgress)
+                    Highlight.Default.copy(alpha = 0.35f + 0.65f * pressProgress)
                 },
                 shadow = {
-                    Shadow(radius = 10.dp, alpha = 0.35f * press.pressProgress)
+                    Shadow(radius = 10.dp, alpha = 0.35f * pressProgress)
                 },
                 innerShadow = {
-                    InnerShadow(radius = 6.dp, alpha = 0.5f * press.pressProgress)
+                    InnerShadow(radius = 6.dp, alpha = 0.5f * pressProgress)
                 },
                 onDrawSurface = {
                     // Tint fades as the lens takes over, so the pressed puck reads
                     // as glass rather than a grey pill on top of glass.
-                    drawRect(Color.White.copy(alpha = 0.10f * (1f - press.pressProgress)))
-                    drawRect(Color.Black.copy(alpha = 0.06f * press.pressProgress))
+                    drawRect(Color.White.copy(alpha = 0.10f * (1f - pressProgress)))
+                    drawRect(Color.Black.copy(alpha = 0.06f * pressProgress))
                 },
             ),
     )

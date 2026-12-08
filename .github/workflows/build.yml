@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v5
@@ -35,7 +35,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
@@ -45,6 +45,28 @@ jobs:
           gradle --version
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+
+      # Decode the release keystore only for release builds. Everything is read
+      # from repository secrets, so no key material is ever committed.
+      - name: Provision release keystore
+        if: ${{ inputs.build_type == 'release' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing — cannot sign release"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks"
+            echo "SIGNING_STORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
+            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       # snippets/ is the doc source of truth; compile it as part of the app so
       # the examples in docs/ can never drift from the vendored engine API.
@@ -57,7 +79,7 @@ jobs:
         if: ${{ (inputs.build_type || 'debug') == 'debug' }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Build release APK (unsigned)
+      - name: Build signed release APK
         if: ${{ inputs.build_type == 'release' }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
@@ -67,8 +89,14 @@ jobs:
           find app/build/outputs/apk -name '*.apk' -exec cp {} out/ \;
           ls -lh out
 
+      - name: Verify APK signature
+        if: ${{ inputs.build_type == 'release' }}
+        run: |
+          apk=$(find out -name '*.apk' | head -1)
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aniglass-${{ inputs.build_type || 'debug' }}-apk
           path: out/*.apk
