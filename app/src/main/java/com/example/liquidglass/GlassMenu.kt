@@ -42,12 +42,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -100,9 +99,11 @@ fun GlassContextMenu(
     val rowPx = with(density) { MenuRowDp.dp.toPx() }
     val headerPx = with(density) { 30.dp.toPx() }
 
-    val estimatedHeight = sections.sumOf { section ->
-        section.items.size * rowPx + (if (section.header != null) headerPx else 0.0)
-    } + rowPx * 0.5
+    // Fold with a Float accumulator: sumOf() is ambiguous here because the
+    // section term is Float while `rowPx * 0.5` would widen to Double.
+    val estimatedHeight = sections.fold(0f) { acc, section ->
+        acc + section.items.size * rowPx + (if (section.header != null) headerPx else 0f)
+    } + rowPx * 0.5f
 
     // Anchor above the tab when there is room, otherwise below it.
     val above = anchor.top - estimatedHeight - gapPx >= marginPx
@@ -125,11 +126,15 @@ fun GlassContextMenu(
         Column(
             Modifier
                 .width(MenuWidthDp.dp)
-                .scale(
-                    scale = 0.90f + 0.10f * progress.value,
-                    transformOrigin = if (above) TransformOrigin(0.5f, 1f) else TransformOrigin(0.5f, 0f),
-                )
-                .alpha(progress.value)
+                .graphicsLayer {
+                    // graphicsLayer, not Modifier.scale: we need a custom pivot so
+                    // the menu grows out of the anchored edge of the tab.
+                    val s = 0.90f + 0.10f * progress.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = progress.value
+                    transformOrigin = if (above) TransformOrigin(0.5f, 1f) else TransformOrigin(0.5f, 0f)
+                }
                 .clip(RoundedCornerShape(20.dp))
                 .background(MenuSurface)
                 .border(1.dp, MenuRim, RoundedCornerShape(20.dp))
