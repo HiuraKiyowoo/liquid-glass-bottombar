@@ -80,7 +80,7 @@ highlight = {
         width = 0.8.dp,
         style = HighlightStyle.Default(
             color = Color.White.copy(alpha = 0.30f),
-            angle = 42.5f,
+            angle = 45f,
         ),
     )
 }
@@ -178,7 +178,7 @@ Box(
                     width = 0.8.dp,
                     style = HighlightStyle.Default(
                         color = Color.White.copy(alpha = 0.30f),
-                        angle = 42.5f,
+                        angle = 45f,
                     ),
                 )
             },
@@ -189,7 +189,7 @@ Box(
         // The dark rim is NOT an outline you draw yourself: it is two diagonal
         // gradients, black at the ends and clear in the middle, drawn after the
         // glass. Uniform strokes read as paint; this reads as thickness.
-        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 42.5f),
+        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 45f),
 )
 ```
 

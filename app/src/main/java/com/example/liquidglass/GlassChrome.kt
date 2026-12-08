@@ -644,7 +644,10 @@ private fun ChromeTab(
     selected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (selected) Color.White else Color.White.copy(alpha = 0.62f)
+    // Selected is the accent, unselected ~82% white — the reference's values.
+    // Inside the puck the accent copy re-draws this anyway, but the fold state
+    // shows the cell without a puck, and it must still read as selected.
+    val tint = if (selected) GlassAccent else Color.White.copy(alpha = 0.82f)
     Column(
         modifier = modifier.padding(vertical = 6.dp),
         verticalArrangement = Arrangement.Center,

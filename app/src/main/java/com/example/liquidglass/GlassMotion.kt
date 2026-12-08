@@ -66,11 +66,16 @@ internal class GlassPress(
     private val pressSpec = spring<Float>(1f, 1000f, 0.001f)
     private val scaleXSpec = spring<Float>(0.6f, 250f, 0.001f)
     private val scaleYSpec = spring<Float>(0.7f, 250f, 0.001f)
+    // The sheen blooms on its own, slower spring than the press itself: the
+    // surface reacts instantly, the light lands a beat later. Same split as the
+    // reference (its highlight animates separately from its press progress).
+    private val sheenSpec = spring<Float>(0.5f, 300f, 0.001f)
     private val velocitySpec = spring<Float>(0.5f, 300f, 0.01f)
     private val fingerSpec = spring<Offset>(0.5f, 300f, Offset.VisibilityThreshold)
 
     private val valueAnim = Animatable(initialValue, 0.001f)
     private val pressAnim = Animatable(0f, 0.001f)
+    private val sheenAnim = Animatable(0f, 0.001f)
     private val scaleXAnim = Animatable(1f, 0.001f)
     private val scaleYAnim = Animatable(1f, 0.001f)
     private val velocityAnim = Animatable(0f, 0.001f)
@@ -145,6 +150,7 @@ internal class GlassPress(
                 }
                 scope.launch {
                     launch { pressAnim.animateTo(1f, pressSpec) }
+                    launch { sheenAnim.animateTo(1f, sheenSpec) }
                     launch { scaleXAnim.animateTo(PressedScale, scaleXSpec) }
                     launch { scaleYAnim.animateTo(PressedScale, scaleYSpec) }
                     launch { fingerAnim.snapTo(startFinger) }
@@ -187,7 +193,7 @@ internal class GlassPress(
      * the surface reads as lighting up where it is touched, not just scaling.
      */
     val sheen: Modifier = Modifier.drawWithContent {
-        val p = pressAnim.value
+        val p = sheenAnim.value
         if (p > 0f) {
             drawRect(color = Color.White.copy(alpha = 0.08f * p), blendMode = BlendMode.Plus)
             val pos = fingerAnim.value - startFinger
@@ -239,6 +245,7 @@ internal class GlassPress(
             if (animateTravel) launch { valueAnim.animateTo(target, valueSpec) }
             launch { velocityAnim.animateTo(0f, velocitySpec) }
             launch { pressAnim.animateTo(0f, pressSpec) }
+            launch { sheenAnim.animateTo(0f, sheenSpec) }
             launch { scaleXAnim.animateTo(1f, scaleXSpec) }
             launch { scaleYAnim.animateTo(1f, scaleYSpec) }
             launch { fingerAnim.animateTo(startFinger, fingerSpec) }

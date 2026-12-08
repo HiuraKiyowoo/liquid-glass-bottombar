@@ -45,10 +45,13 @@ class PressSwell internal constructor(private val scope: CoroutineScope) {
     // The press itself is critically damped and fast: the glass must appear
     // on touch, not ease in over ~300ms. Only the scale springs bounce.
     private val pressSpec = spring<Float>(1f, 1000f, 0.001f)
+    // The sheen lands a beat later than the press, on its own soft spring.
+    private val sheenSpec = spring<Float>(0.5f, 300f, 0.001f)
     private val scaleXSpec = spring<Float>(0.6f, 250f, 0.001f)
     private val scaleYSpec = spring<Float>(0.7f, 250f, 0.001f) // softer → hint of gravity
 
     private val pressAnim = Animatable(0f, 0.001f)
+    private val sheenAnim = Animatable(0f, 0.001f)
     private val scaleXAnim = Animatable(1f, 0.001f)
     private val scaleYAnim = Animatable(1f, 0.001f)
     private val fingerAnim = Animatable(Offset.Zero, Offset.VectorConverter, Offset.VisibilityThreshold)
@@ -73,6 +76,7 @@ class PressSwell internal constructor(private val scope: CoroutineScope) {
                 // Each in its own coroutine so they run CONCURRENTLY with
                 // different specs. A single chain would serialise them.
                 launch { pressAnim.animateTo(1f, pressSpec) }
+                launch { sheenAnim.animateTo(1f, sheenSpec) }
                 launch { scaleXAnim.animateTo(PressedScale, scaleXSpec) }
                 launch { scaleYAnim.animateTo(PressedScale, scaleYSpec) }
                 launch { fingerAnim.snapTo(startFinger) } // snap: sheen must not lag
@@ -93,6 +97,7 @@ class PressSwell internal constructor(private val scope: CoroutineScope) {
 
             scope.launch {
                 launch { pressAnim.animateTo(0f, pressSpec) }
+                launch { sheenAnim.animateTo(0f, sheenSpec) }
                 launch { scaleXAnim.animateTo(1f, scaleXSpec) }
                 launch { scaleYAnim.animateTo(1f, scaleYSpec) }
                 launch { fingerAnim.animateTo(startFinger, spring(0.5f, 300f, Offset.VisibilityThreshold)) }
@@ -105,7 +110,7 @@ class PressSwell internal constructor(private val scope: CoroutineScope) {
      * where it is touched, not merely scaling.
      */
     val sheen: Modifier = Modifier.drawWithContent {
-        val p = pressAnim.value
+        val p = sheenAnim.value
         if (p > 0f) {
             drawRect(Color.White.copy(alpha = 0.08f * p), blendMode = BlendMode.Plus)
             val pos = fingerAnim.value - startFinger

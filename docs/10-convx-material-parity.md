@@ -66,7 +66,7 @@ close but still not right.
  │  ╔═ 1. nav shell (recorded) ══════════════════════════════════╗  │
  │  ║  elastic: +4dp grow, tanh pull toward the finger             ║  │
  │  ║  liquidGlass: saturation → blur 3dp → lens 28.8/33.1dp       ║  │
- │  ║  + directional rim 0.8dp white 30% @42.5°                    ║  │
+ │  ║  + directional rim 0.8dp white 30% @45°                    ║  │
  │  ║  + Shadow.Default                                            ║  │
  │  ║  + surface: white 15% lift (dark) / 40% (light)              ║  │
  │  ║  + dark rim: 1.6dp black 32%, two diagonal gradients, ON TOP ║  │
@@ -112,12 +112,12 @@ The bar's own surface comes from one modifier. Defaults for the nav bar:
 | `lensAmount` | `0.69 × 48dp = 33.12dp` | |
 | `depthEffect` | `false` (bar), `true` (puck in the older variant) | |
 | `chromaticAberration` | `false` on the bar, `true` on the puck | |
-| `highlight` | `width 0.8dp`, `HighlightStyle.Default(color=white 0.30, angle=42.5°)` | directional gradient |
+| `highlight` | `width 0.8dp`, `HighlightStyle.Default(color=white 0.30, angle=45°)` | directional gradient |
 | `highlightOpacity` | `0.30` dark / `0.40` light | hero screens: `0.48` / `0.55` |
 | `shadow` | `Shadow.Default` (radius 24dp, black 10%) | |
 | `baseSurfaceOpacity` | `0.15` dark / `0.40` light | the white lift, not a dark smoke |
 | `neutralTint` | dark: `#EBEBF5 @ 0%`; light: `#3C3C43 @ 5%` | dark glass tints nothing |
-| dark outer rim | `1.6dp @ 32%`, angle 42.5° | paired with the bright rim inside |
+| dark outer rim | `1.6dp @ 32%`, angle 45° | paired with the bright rim inside |
 | capture scale | `glassResolutionScale(3dp) = 0.30` | blur ≤ 2.5dp keeps full res |
 
 Effect order is `colorControls(saturation)` → `blur` → `lens`. The lens **must**
@@ -125,7 +125,7 @@ be last: it samples the already-processed layer, so putting it before the blur
 smears the refraction away.
 
 > This demo uses `blur = 3dp`, `saturation = 2.0`, `lens = 24/28dp` (the same
-> *proportion* at our 56dp row height), rim `0.8dp @ 30% @ 42.5°`,
+> *proportion* at our 56dp row height), rim `0.8dp @ 30% @ 45°`,
 > `Shadow.Default`, and a 15% lift. See `GlassMaterial.kt`.
 
 ---

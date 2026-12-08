@@ -16,7 +16,7 @@
  *   blur      3dp    - small on purpose: the LENS bends the image, not the blur
  *   saturation 2.0x  - glass concentrates colour; blur alone turns it grey
  *   lens      24dp / 28dp - ~0.60 / 0.69 of a 48dp band, scaled to a 56dp row
- *   rim       0.8dp white@0.30 at 42.5° - a gradient, not a stroke
+ *   rim       0.8dp white@0.30 at 45° - a gradient, not a stroke
  *   lift      white@0.15 over the sample - the "milkiness" of real glass
  */
 package com.example.liquidglass.snippets
@@ -62,12 +62,12 @@ private val LensAmount = 28.dp
 /** Directional specular rim. A uniform 1dp border reads as paint. */
 private val RimWidth = 0.8.dp
 private const val RimAlpha = 0.30f
-private const val RimAngle = 42.5f
+private const val RimAngle = 45f
 
 /** Dark hairline paired with the bright rim; wider + dimmer, two diagonal axes. */
 private val OuterRimWidth = 1.6.dp
 private const val OuterRimAlpha = 0.32f
-private const val OuterRimAngle = 42.5f
+private const val OuterRimAngle = 45f
 
 /** White lift over the blurred sample — not a dark smoke. */
 private const val SurfaceLift = 0.15f
@@ -142,7 +142,7 @@ fun GlassPill(
                     // 3. Bend the whole surface. LAST, always.
                     lens(LensHeight.toPx(), LensAmount.toPx())
                 },
-                // 4. Directional specular gradient — bright at 42.5°, fading
+                // 4. Directional specular gradient — bright at 45°, fading
                 //    around the rim. This is the "lit edge", not a border.
                 highlight = {
                     Highlight(

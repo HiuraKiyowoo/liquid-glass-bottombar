@@ -38,7 +38,7 @@ Box(
                     width = 0.8.dp,
                     style = HighlightStyle.Default(
                         color = Color.White.copy(alpha = 0.30f),
-                        angle = 42.5f,
+                        angle = 45f,
                     ),
                 )
             },
@@ -46,7 +46,7 @@ Box(
             onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
         )
         // Dark rim over the glass, half outside: two diagonal gradients.
-        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 42.5f),
+        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 45f),
 )
 ```
 

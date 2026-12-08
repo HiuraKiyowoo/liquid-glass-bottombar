@@ -14,7 +14,7 @@
  *    make the colours behind it pop, not wash them to grey.
  * 3. the lens runs along the whole pill (height ≈ half the bar height), so the
  *    content bends near every edge instead of only at the very rim.
- * 4. the specular rim is a directional gradient (42.5°), not a uniform border.
+ * 4. the specular rim is a directional gradient (45°), not a uniform border.
  *    A uniform border reads as a painted stroke; a gradient reads as light.
  * 5. the puck only becomes glass while pressed — at rest it is a flat wash, so
  *    the press itself is what makes the glass appear.
@@ -68,7 +68,7 @@ internal object GlassSpec {
     /** Specular rim: thin, bright, directional. */
     val BarRimWidth = 0.8.dp
     const val BarRimAlpha = 0.30f
-    const val BarRimAngle = 42.5f
+    const val BarRimAngle = 45f
 
     /** White lift painted over the blurred sample (dark theme reads +13..15%). */
     const val BarBaseLift = 0.15f
@@ -79,7 +79,7 @@ internal object GlassSpec {
      */
     val OuterRimWidth = 1.6.dp
     const val OuterRimAlpha = 0.32f
-    const val OuterRimAngle = 42.5f
+    const val OuterRimAngle = 45f
 
     /** Selection puck: refraction only exists while pressed. */
     val PuckLensHeight = 10.dp

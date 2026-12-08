@@ -54,7 +54,7 @@ Box(
                     width = 0.8.dp,
                     style = HighlightStyle.Default(
                         color = Color.White.copy(alpha = 0.30f),
-                        angle = 42.5f,
+                        angle = 45f,
                     ),
                 )
             },
@@ -64,7 +64,7 @@ Box(
             },
         )
         // 6. dark rim AFTER the glass, half outside the bounds.
-        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 42.5f),
+        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 45f),
 )
 ```
 
@@ -118,7 +118,7 @@ that ratio is the whole look:
 | `refractionHeight` | `0.60 × 48dp ≈ 24–29dp` | How deep the bending reaches. **Much** larger than the blur. |
 | `refractionAmount` | `0.69 × 48dp ≈ 28–33dp` | Peak displacement. |
 | surface lift | `white @ 0.15` | Over the blurred sample. Not an opaque fill — that would hide the lens. |
-| rim | `0.8dp, white @ 0.30, 42.5°` | A **directional gradient**, not a uniform border. |
+| rim | `0.8dp, white @ 0.30, 45°` | A **directional gradient**, not a uniform border. |
 | outer rim | `1.6dp, black @ 0.32, two diagonal axes` | Black at the ends, clear in the middle: it swells and thins around the shape. A flat stroke reads as paint. |
 | shadow | `Shadow.Default` | Wide + soft. Glass floats, it is not mounted. |
 | corner radius | `20–32.dp` | Must match the lens shape exactly, or the shader samples outside the silhouette. |
