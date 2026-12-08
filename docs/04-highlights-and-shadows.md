@@ -185,7 +185,11 @@ Box(
             shadow      = { Shadow.Default },
             innerShadow = null,
             onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
-        ),
+        )
+        // The dark rim is NOT an outline you draw yourself: it is two diagonal
+        // gradients, black at the ends and clear in the middle, drawn after the
+        // glass. Uniform strokes read as paint; this reads as thickness.
+        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 42.5f),
 )
 ```
 

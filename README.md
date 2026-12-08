@@ -24,8 +24,6 @@ backdrop:
 val shape = RoundedCornerShape(28.dp)
 Box(
     Modifier
-        // Dark hairline just OUTSIDE the lit rim (drawn behind, half outside).
-        .outerRim(shape, 1.2.dp, Color.Black.copy(alpha = 0.20f))
         .drawBackdrop(
             backdrop = backdrop,          // what's behind — see 02
             shape = { shape },
@@ -46,7 +44,9 @@ Box(
             },
             shadow = { Shadow.Default },         // floats, not mounted
             onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
-        ),
+        )
+        // Dark rim over the glass, half outside: two diagonal gradients.
+        .outerDarkRim(shape, 1.6.dp, 0.32f, angle = 42.5f),
 )
 ```
 

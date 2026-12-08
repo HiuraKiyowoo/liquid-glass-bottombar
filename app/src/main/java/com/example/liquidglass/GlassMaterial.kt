@@ -23,7 +23,9 @@ package com.example.liquidglass
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Paint
@@ -37,7 +39,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import com.example.liquidglass.backdrop.Backdrop
 
 /** Tuning knobs for the glass material. Change here, not at call sites. */
@@ -65,9 +71,13 @@ internal object GlassSpec {
     /** White lift painted over the blurred sample (dark theme reads +13..15%). */
     const val BarBaseLift = 0.15f
 
-    /** Dark hairline outside the bright rim; the contrast is what reads as depth. */
-    val OuterRimWidth = 1.2.dp
-    const val OuterRimAlpha = 0.20f
+    /**
+     * Dark hairline paired with the bright rim. Wider than the light rim so it
+     * reads as the outermost layer, dimmer so it does not dirty the glass.
+     */
+    val OuterRimWidth = 1.6.dp
+    const val OuterRimAlpha = 0.32f
+    const val OuterRimAngle = 42.5f
 
     /** Selection puck: refraction only exists while pressed. */
     val PuckLensHeight = 10.dp
@@ -91,18 +101,49 @@ internal object GlassSpec {
 }
 
 /**
- * Draws a stroked outline *behind* the surface, half of it outside the bounds.
+ * The dark counterpart to the bright specular rim: a black outline traced on
+ * the edge, drawn WITHOUT clipping so half the stroke sits outside the bounds.
  *
- * The glass engine draws its own bright rim inside the shape; this darker line
- * just outside it is what stops the bar from melting into a light background.
- * Must sit before `drawBackdrop` in the chain, and the parent must not clip.
+ * It is drawn on TWO diagonal axes. Each pass is black at both ends and fades
+ * to nothing at its middle, so the two passes swell on opposite sides — every
+ * edge gets a dark rim that grows and thins around the shape. A single uniform
+ * stroke reads as a painted border; this reads as the shape's own thickness.
+ *
+ * Normal alpha blend, not Plus: plus-blending black adds nothing. Apply AFTER
+ * `drawBackdrop` so it sits over the glass, under the content.
  */
-internal fun Modifier.outerRim(shape: Shape, width: Dp, color: Color): Modifier =
-    drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(width = width.toPx())
-        onDrawBehind { drawOutline(outline, color = color, style = stroke) }
+internal fun Modifier.outerDarkRim(
+    shape: Shape,
+    width: Dp = 1.6.dp,
+    alpha: Float = 0.32f,
+    angle: Float = 45f,
+): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val stroke = Stroke(width = width.toPx())
+    val center = Offset(size.width / 2f, size.height / 2f)
+
+    fun flankBrush(axisDeg: Float): Brush {
+        val radians = axisDeg * (PI / 180f).toFloat()
+        val dir = Offset(cos(radians), sin(radians))
+        // Reach so the shape's own corners land on the black ends.
+        val reach = dir * (abs(dir.x) * size.width + abs(dir.y) * size.height) / 2f
+        return Brush.linearGradient(
+            0f to Color.Black.copy(alpha = alpha),
+            0.5f to Color.Transparent,
+            1f to Color.Black.copy(alpha = alpha),
+            start = center - reach,
+            end = center + reach,
+        )
     }
+
+    val first = flankBrush(angle)
+    val second = flankBrush(angle + 90f)
+    onDrawWithContent {
+        drawContent()
+        drawOutline(outline = outline, brush = first, style = stroke)
+        drawOutline(outline = outline, brush = second, style = stroke)
+    }
+}
 
 /**
  * A backdrop that is the page, with the bar's own recorded surface faded in on

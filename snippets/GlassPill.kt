@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -42,6 +44,10 @@ import com.example.liquidglass.backdrop.effects.lens
 import com.example.liquidglass.backdrop.highlight.Highlight
 import com.example.liquidglass.backdrop.highlight.HighlightStyle
 import com.example.liquidglass.backdrop.shadow.Shadow
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Backdrop blur. Kept small — the lens does the visual work. */
 private val BlurRadius = 3.dp
@@ -58,24 +64,50 @@ private val RimWidth = 0.8.dp
 private const val RimAlpha = 0.30f
 private const val RimAngle = 42.5f
 
-/** Dark hairline just OUTSIDE the bright rim; the contrast sells the depth. */
-private val OuterRimWidth = 1.2.dp
-private const val OuterRimAlpha = 0.20f
+/** Dark hairline paired with the bright rim; wider + dimmer, two diagonal axes. */
+private val OuterRimWidth = 1.6.dp
+private const val OuterRimAlpha = 0.32f
+private const val OuterRimAngle = 42.5f
 
 /** White lift over the blurred sample — not a dark smoke. */
 private const val SurfaceLift = 0.15f
 
 /**
- * Strokes a shape *behind* the surface, half outside its bounds. The glass
- * engine paints its bright rim inside the shape; this darker line outside it
- * stops the bar from melting into a light background. The parent must not clip.
+ * Dark counterpart to the bright rim. Drawn on two diagonal axes, black at both
+ * ends and clear in the middle, so each side swells and slims around the shape
+ * instead of reading as one flat stroke. Half the stroke sits outside the
+ * bounds (no clip), and it is drawn ON TOP of the glass via `drawContent()`
+ * first, so it is not swallowed by the surface.
  */
-private fun Modifier.outerRim(shape: Shape, width: Dp, color: Color): Modifier =
-    drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(width = width.toPx())
-        onDrawBehind { drawOutline(outline, color = color, style = stroke) }
+private fun Modifier.outerDarkRim(
+    shape: Shape,
+    width: Dp,
+    alpha: Float,
+    angle: Float,
+): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val stroke = Stroke(width.toPx())
+    val center = Offset(size.width / 2f, size.height / 2f)
+
+    fun flank(axisDeg: Float): Brush {
+        val radians = axisDeg * (PI / 180f).toFloat()
+        val dir = Offset(cos(radians), sin(radians))
+        val reach = dir * (abs(dir.x) * size.width + abs(dir.y) * size.height) / 2f
+        return Brush.linearGradient(
+            0f to Color.Black.copy(alpha = alpha),
+            0.5f to Color.Transparent,
+            1f to Color.Black.copy(alpha = alpha),
+            start = center - reach,
+            end = center + reach,
+        )
     }
+
+    onDrawWithContent {
+        drawContent()
+        drawOutline(outline, brush = flank(angle), style = stroke)
+        drawOutline(outline, brush = flank(angle + 90f), style = stroke)
+    }
+}
 
 /**
  * A liquid-glass pill: saturation → small blur → full-surface lens, a
@@ -94,7 +126,6 @@ fun GlassPill(
 ) {
     Box(
         modifier
-            .outerRim(shape, OuterRimWidth, Color.Black.copy(alpha = OuterRimAlpha))
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
@@ -129,7 +160,9 @@ fun GlassPill(
                 onDrawSurface = {
                     drawRect(Color.White.copy(alpha = SurfaceLift))
                 },
-            ),
+            )
+            // Drawn AFTER the glass so it sits over the surface edge.
+            .outerDarkRim(shape, OuterRimWidth, OuterRimAlpha, OuterRimAngle),
     ) {
         // Content is clipped to the silhouette; the rim and shadow are drawn
         // by drawBackdrop outside this box, so they remain unclipped.

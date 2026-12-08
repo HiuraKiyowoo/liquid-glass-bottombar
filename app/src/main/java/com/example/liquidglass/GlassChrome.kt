@@ -143,13 +143,6 @@ private fun GlassPill(
 ) {
     Box(
         modifier
-            // Dark hairline first: it sits half outside the surface, under the
-            // bright rim the glass engine paints inside.
-            .outerRim(
-                shape = shape,
-                width = GlassSpec.OuterRimWidth,
-                color = Color.Black.copy(alpha = GlassSpec.OuterRimAlpha),
-            )
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
@@ -172,6 +165,14 @@ private fun GlassPill(
                 onDrawSurface = {
                     drawRect(Color.White.copy(alpha = GlassSpec.BarBaseLift))
                 },
+            )
+            // Dark rim AFTER the glass: it must draw over the surface edge, but
+            // under the content. Half the stroke stays outside the bounds.
+            .outerDarkRim(
+                shape = shape,
+                width = GlassSpec.OuterRimWidth,
+                alpha = GlassSpec.OuterRimAlpha,
+                angle = GlassSpec.OuterRimAngle,
             ),
     ) {
         // Children are clipped to the silhouette. The rim and shadow are drawn
