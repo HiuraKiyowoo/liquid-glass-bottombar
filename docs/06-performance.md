@@ -56,7 +56,7 @@ because the *refraction* (which is not blurred) inherits the low resolution.
 
 Rule: **scale down as far as the lens edge allows, then back off 10%.**
 
-⚠️ Pixel-sized effects (`blur(18f.dp.toPx())`, `refractionHeight`) must be
+⚠️ Pixel-sized effects (`blur(3.dp.toPx())`, `refractionHeight`) must be
 scaled by the same factor or they become wrong-sized at low resolution. The
 modifier does this internally — but if you write a custom effect, do it
 yourself.
@@ -109,7 +109,7 @@ where several surfaces share a backdrop and animate together.
 
 ```kotlin
 // per-surface: no effect on its own layer
-effects = { poolLens(20f.dp.toPx(), 18f.dp.toPx(), depthEffect = false) }
+effects = { poolLens(24.dp.toPx(), 28.dp.toPx(), depthEffect = false) }
 ```
 
 **Cap is 8 shapes** (`MultiRefractionMaxShapes`). Beyond that, split into two
@@ -126,8 +126,8 @@ effects = {
     val p = press.pressProgress
     if (p > 0.01f) {
         lens(
-            refractionHeight = 12f.dp.toPx() * p,
-            refractionAmount = 16f.dp.toPx() * p,
+            refractionHeight = 10.dp.toPx() * p,
+            refractionAmount = 14.dp.toPx() * p,
         )
     }
 }

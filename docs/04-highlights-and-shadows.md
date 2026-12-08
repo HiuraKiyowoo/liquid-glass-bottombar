@@ -74,8 +74,19 @@ switch to `Ambient` with a normal blend.
 // standard chrome
 highlight = { Highlight.Default }
 
-// pressed puck — rim gets stronger with pressure
-highlight = { Highlight.Default.copy(alpha = 0.35f + 0.65f * pressProgress) }
+// nav-bar rim: thin, bright, directional (not a border)
+highlight = {
+    Highlight(
+        width = 0.8.dp,
+        style = HighlightStyle.Default(
+            color = Color.White.copy(alpha = 0.30f),
+            angle = 42.5f,
+        ),
+    )
+}
+
+// pressed puck — the rim only exists while pressed
+highlight = { Highlight.Default.copy(alpha = pressProgress) }
 
 // cheapest possible
 highlight = { Highlight.Plain }
@@ -158,14 +169,22 @@ Box(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                vibrancy()
-                blur(18f.dp.toPx())
-                lens(20f.dp.toPx(), 18f.dp.toPx())
+                colorControls(saturation = 2f)
+                blur(3.dp.toPx())
+                lens(24.dp.toPx(), 28.dp.toPx())
             },
-            highlight = { Highlight.Default },
-            shadow    = { Shadow(radius = 24.dp, alpha = 0.22f) },
+            highlight = {
+                Highlight(
+                    width = 0.8.dp,
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = 0.30f),
+                        angle = 42.5f,
+                    ),
+                )
+            },
+            shadow      = { Shadow.Default },
             innerShadow = null,
-            onDrawSurface = { drawRect(Color.White.copy(alpha = 0.10f)) },
+            onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
         ),
 )
 ```

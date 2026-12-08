@@ -42,7 +42,9 @@ private const val PressedScale = 78f / 56f
 class PressSwell internal constructor(private val scope: CoroutineScope) {
 
     // One spring per property, each tuned for a different perceived mass.
-    private val pressSpec = spring<Float>(0.5f, 300f, 0.001f)
+    // The press itself is critically damped and fast: the glass must appear
+    // on touch, not ease in over ~300ms. Only the scale springs bounce.
+    private val pressSpec = spring<Float>(1f, 1000f, 0.001f)
     private val scaleXSpec = spring<Float>(0.6f, 250f, 0.001f)
     private val scaleYSpec = spring<Float>(0.7f, 250f, 0.001f) // softer → hint of gravity
 
@@ -105,7 +107,7 @@ class PressSwell internal constructor(private val scope: CoroutineScope) {
     val sheen: Modifier = Modifier.drawWithContent {
         val p = pressAnim.value
         if (p > 0f) {
-            drawRect(Color.White.copy(alpha = 0.06f * p), blendMode = BlendMode.Plus)
+            drawRect(Color.White.copy(alpha = 0.08f * p), blendMode = BlendMode.Plus)
             val pos = fingerAnim.value - startFinger
             val spot = Color.White.copy(alpha = 0.15f * p)
             drawRect(
@@ -136,27 +138,31 @@ fun rememberPressSwell(): PressSwell {
  *
  *   Box(
  *       press.modifier
- *           .clip(Capsule)
  *           .drawBackdrop(
- *               backdrop = backdrop,
+ *               backdrop = puckBackdrop,          // page + bar surface fade
  *               shape = { Capsule },
  *               effects = {
  *                   vibrancy()
+ *                   blur(RestBlur.toPx() * (1f - press.progress))
  *                   lens(
- *                       refractionHeight = 12.dp.toPx() * press.progress,
- *                       refractionAmount = 16.dp.toPx() * press.progress,
+ *                       refractionHeight = 10.dp.toPx() * press.progress,
+ *                       refractionAmount = 14.dp.toPx() * press.progress,
  *                       chromaticAberration = true,
+ *                       chromaticAberrationAmount = 0.5f,
  *                   )
  *               },
- *               highlight = { Highlight.Default.copy(alpha = 0.35f + 0.65f * press.progress) },
- *               shadow    = { Shadow(radius = 10.dp, alpha = 0.35f * press.progress) },
- *               innerShadow = { InnerShadow(radius = 6.dp, alpha = 0.5f * press.progress) },
+ *               highlight  = { Highlight.Default.copy(alpha = press.progress) },
+ *               shadow     = { Shadow(alpha = press.progress) },
+ *               innerShadow = { InnerShadow(radius = 8.dp * press.progress, alpha = press.progress) },
  *               onDrawSurface = {
  *                   drawRect(Color.White.copy(alpha = 0.10f * (1f - press.progress)))
- *                   drawRect(Color.Black.copy(alpha = 0.06f * press.progress))
+ *                   drawRect(Color.Black.copy(alpha = 0.03f * press.progress))
  *               },
  *               layerBlock = { scaleX = press.scaleX; scaleY = press.scaleY },
  *           )
- *           .then(press.sheen)
+ *           .then(press.sheen)                     // sheen sits ON the glass
  *   )
+ *
+ * The second layer (the refracted glyphs) lives in SelectionPuck.kt; this
+ * snippet only covers the physics + sheen.
  */

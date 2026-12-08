@@ -41,45 +41,62 @@ The illusion dies the moment any of the four is missing:
 ```kotlin
 Box(
     Modifier
-        .clip(shape)
+        .outerRim(shape, 1.2.dp, Color.Black.copy(alpha = 0.20f))
         .drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                vibrancy()                 // 1. lift colour
-                blur(18f.dp.toPx())        // 2. frost
-                lens(                      // 3. bend the rim
-                    refractionHeight = 20f.dp.toPx(),
-                    refractionAmount = 18f.dp.toPx(),
+                colorControls(saturation = 2f)   // 1. lift colour
+                blur(3.dp.toPx())                // 2. frost — small!
+                lens(24.dp.toPx(), 28.dp.toPx()) // 3. bend the surface
+            },
+            highlight = {                        // 4. rim (directional)
+                Highlight(
+                    width = 0.8.dp,
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = 0.30f),
+                        angle = 42.5f,
+                    ),
                 )
             },
-            onDrawSurface = {              // 4. tint
-                drawRect(Color.White.copy(alpha = 0.10f))
+            shadow = { Shadow.Default },
+            onDrawSurface = {                    // 5. tint
+                drawRect(Color.White.copy(alpha = 0.15f))
             },
-        )
-        .border(1.dp, Color.White.copy(alpha = 0.24f), shape), // 5. rim
+        ),
 )
 ```
 
 Five lines of substance. The rest of this repo explains each one.
 
+> **The two numbers people get wrong** are the blur and the rim. `blur(18dp)`
+> plus `.border(1.dp, white)` is the classic "frosted slab" recipe: the blur
+> destroys the detail the lens is meant to bend, and the uniform border reads
+> as a painted stroke. Small blur + a *gradient* rim + a broad lens is the
+> difference between "blur" and "glass". Full comparison in
+> [10 — Convx material parity](10-convx-material-parity.md).
+
 ---
 
-## Why the order is `vibrancy → blur → lens`
+## Why the order is `colour → blur → lens`
+
+(`vibrancy()` and `colorControls(saturation = …)` occupy the same stage —
+`vibrancy()` is just the presets' name for `saturation = 1 + 0.5 × vibrancy`.
+Use whichever you need; both must come first.)
 
 `effects` is not a list of independent operations — it **builds a chain**.
 Each call wraps the previous `RenderEffect`, so the last call is applied
 outermost:
 
 ```
-lens( blur( vibrancy( backdrop ) ) )
+lens( blur( colorControls( backdrop ) ) )
 ```
 
 Consequences:
 
 | If you swap | What breaks |
 |---|---|
-| `blur` before `vibrancy` | Vibrancy sharpens already-blurred pixels — fine, but it costs more and the contrast lift is applied to fewer distinct colours, so the result looks flat. |
+| `blur` before the colour lift | The lift lands on already-blurred pixels — the boost is applied to fewer distinct colours, so the result looks flat. |
 | `lens` before `blur` | **Fatal.** The lens bends pixels, then blur smears the bend away. The refraction disappears entirely. |
 | `lens` before `vibrancy` | Vibrancy re-saturates the displaced samples, which is harmless, but you lose the ability to tune "how much colour survives refraction". |
 
@@ -89,19 +106,31 @@ Rule of thumb: **spatial effects (blur) first, geometric effects (lens) last.**
 
 ## Sizing the numbers
 
-These are the values that survived a lot of tuning in the demo app:
+These are the values the reference nav bar actually ships with, and the ones
+this repo uses. Note how *small* the blur is and how *large* the lens is —
+that ratio is the whole look:
 
-| Parameter | Typical | Notes |
+| Parameter | Value | Notes |
 |---|---|---|
-| `blur` radius | `16–22.dp` | Below ~12 the frost looks dirty; above ~28 it reads as opaque. |
-| `refractionHeight` | `18–22.dp` | How deep into the pill the bending reaches. Should be ≥ blur radius to stay visible. |
-| `refractionAmount` | `16–20.dp` | Peak displacement. Above ~24 the rim starts to smear. |
-| tint alpha | `0.08–0.14` | White on dark themes, black on light. |
-| rim alpha | `0.20–0.30` | Hairline, `1.dp`. |
-| corner radius | `20–32.dp` | Must match the `clip` shape exactly, or the shader samples outside the silhouette. |
+| saturation | `2.0` | `colorControls(saturation = 2f)`. Glass concentrates colour; blur alone greys it out. |
+| `blur` radius | `3.dp` | Yes, three. The lens does the visual work; a big blur destroys what there is to bend. Use `4–8dp` only for small pucks. |
+| `refractionHeight` | `0.60 × 48dp ≈ 24–29dp` | How deep the bending reaches. **Much** larger than the blur. |
+| `refractionAmount` | `0.69 × 48dp ≈ 28–33dp` | Peak displacement. |
+| surface lift | `white @ 0.15` | Over the blurred sample. Not an opaque fill — that would hide the lens. |
+| rim | `0.8dp, white @ 0.30, 42.5°` | A **directional gradient**, not a uniform border. |
+| outer rim | `1.2dp, black @ 0.20` | Just outside the bright rim; the contrast reads as depth. |
+| shadow | `Shadow.Default` | Wide + soft. Glass floats, it is not mounted. |
+| corner radius | `20–32.dp` | Must match the lens shape exactly, or the shader samples outside the silhouette. |
 
-On a small surface (a 40dp circle), scale everything down by ~0.5 — a 20dp
-refraction on a 40dp puck is a fish-eye.
+Two anti-patterns worth naming, because they are what most copies ship:
+
+- **`blur(18dp)` + `.border(1.dp, white)`** → frosted plastic with a painted
+  edge. This is the "kek blur doang" look.
+- **Lens smaller than the blur** → the blur eats the bend, leaving a smudge.
+
+On a small surface (a 40dp circle), scale everything down by ~0.5 — a 24dp
+refraction on a 40dp puck is a fish-eye. The demo puck uses `10dp / 14dp` and
+`8dp` of blur at rest.
 
 ---
 
@@ -112,12 +141,12 @@ either — only the tint and rim flip:
 
 ```kotlin
 // dark theme
-val fill   = Color.White.copy(alpha = 0.10f)
-val stroke = Color.White.copy(alpha = 0.24f)
+val lift   = Color.White.copy(alpha = 0.15f)   // over the blurred sample
+val rim    = Color.White.copy(alpha = 0.30f)
 
 // light theme
-val fill   = Color.Black.copy(alpha = 0.06f)
-val stroke = Color.White.copy(alpha = 0.55f)   // still white — glass rims catch light
+val lift   = Color.White.copy(alpha = 0.40f)   // white too — light glass is milkier
+val rim    = Color.White.copy(alpha = 0.40f)   // still white — glass rims catch light
 ```
 
 The rim stays white in both. That's what sells "there is a physical edge

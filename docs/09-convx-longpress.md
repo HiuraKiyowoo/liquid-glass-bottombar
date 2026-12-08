@@ -202,12 +202,18 @@ own subtree. That's why iOS tab bars do it, and why it feels natural.
 
 ## 4. What the glass does during the hold
 
+> **Note:** the code below is the *legacy* `FloatingTabBarTabs` variant, which
+> is the clearest teaching example of the hidden-copy trick. The live bar
+> (`FoldingTabGroup`) builds the same idea as two stacked layers — see
+> [10 — material parity](10-convx-material-parity.md) §4. This repo now ships
+> the live two-layer structure.
+
 This is the part most people miss: Convx's hold **does** grow a lens, but not
 by re-tinting the tab. It composes a **hidden copy** of the tab row and
 refracts *that*.
 
 ```kotlin
-// FloatingTabBarTabs.kt
+// FloatingTabBarTabs.kt (legacy)
 // Compose the sampled tab row only while pressed to avoid an idle lens pass.
 if (backdrop != null && pressed) {
     Row(
@@ -252,8 +258,10 @@ Four things to copy:
    so it colours only the icons and not the refracted sample. The comment says
    it: *"After drawBackdrop: tints only the icons, not the glass sample."*
 
-There's also a `blur(4.dp)` — much lower than our 18dp, because the lens is
-doing the work and the sample is meant to stay readable.
+There's also a `blur(4.dp)` — much lower than the bar's own frost used to be,
+because the lens is doing the work and the sample is meant to stay readable.
+Small blur / big lens is the recurring rule: the moment blur exceeds the lens,
+the refraction is smeared away and you are back to "just blur".
 
 ---
 
@@ -285,21 +293,21 @@ with weight and close quickly — the reverse of the naive "same spec both ways"
 
 ---
 
-## 6. What our demo does instead
+## 6. Comparison, and what this demo implements
 
 | | Convx | This demo (`liquid-glass-bottombar`) |
 |---|---|---|
-| Long-press | `combinedClickable` → `Rect` → anchored menu | **none** |
-| Hold feedback | hidden sampled row refracted (`lens 24dp`, blur 4dp) | selection puck grows a lens + sheen |
-| Lens target | the whole tab row, refracting itself | the selected puck only |
-| Action | `IosContextMenuOverlay` anchored to the held tab | n/a |
+| Long-press | `combinedClickable` → `Rect` → anchored menu | **implemented** — hold timer in `GlassPress`, `boundsInWindow()` per tab |
+| Hold feedback | hidden sampled row refracted (`lens 24dp`, blur 4dp) | second `SelectionPuck` on the held tab + haptic + sheen |
+| Lens target | the whole tab row, refracting itself | page + bar surface fade + accent glyph copy (two layers) |
+| Action | `IosContextMenuOverlay` anchored to the held tab | `GlassMenu` Popup anchored to the held tab's bounds |
 | Press physics | `DampedDragAnimation` + `InteractiveHighlight` | `GlassPress` + additive sheen |
 
-Both are legitimate. The difference is intent:
+The difference is emphasis, not capability:
 
-- **Convx** holds → *menu*. The lens is a by-product of the press, not the
-  point.
-- **Our demo** holds → *the puck swells*. The lens is the point.
+- **Convx** holds → *menu*; the lens is a by-product of the press.
+- **This demo** holds → *menu, and the puck visibly swells into a lens on the
+  held tab* — the lens is a first-class part of the gesture.
 
 ---
 

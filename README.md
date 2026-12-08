@@ -21,23 +21,32 @@ If you only read one thing, read this. A frosted, refracting pill over any
 backdrop:
 
 ```kotlin
+val shape = RoundedCornerShape(28.dp)
 Box(
     Modifier
-        .clip(RoundedCornerShape(28.dp))
+        // Dark hairline just OUTSIDE the lit rim (drawn behind, half outside).
+        .outerRim(shape, 1.2.dp, Color.Black.copy(alpha = 0.20f))
         .drawBackdrop(
             backdrop = backdrop,          // what's behind — see 02
-            shape = { RoundedCornerShape(28.dp) },
+            shape = { shape },
             effects = {
-                vibrancy()                // saturation + contrast lift
-                blur(18f.dp.toPx())       // frosted core
-                lens(                     // refraction at the edges
-                    refractionHeight = 20f.dp.toPx(),
-                    refractionAmount = 18f.dp.toPx(),
+                // Order is load-bearing: colour → blur → lens.
+                colorControls(saturation = 2f)   // glass concentrates colour
+                blur(3.dp.toPx())                // SMALL on purpose
+                lens(24.dp.toPx(), 28.dp.toPx()) // the lens does the work
+            },
+            highlight = {                        // directional specular
+                Highlight(
+                    width = 0.8.dp,
+                    style = HighlightStyle.Default(
+                        color = Color.White.copy(alpha = 0.30f),
+                        angle = 42.5f,
+                    ),
                 )
             },
-            onDrawSurface = { drawRect(Color.White.copy(alpha = 0.10f)) },
-        )
-        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(28.dp)),
+            shadow = { Shadow.Default },         // floats, not mounted
+            onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
+        ),
 )
 ```
 
@@ -78,6 +87,7 @@ Miss any one and it reads as a flat translucent rectangle.
 | 07 | [Pitfalls](docs/07-pitfalls.md) | Every bug we hit, and its fix |
 | 08 | [Porting checklist](docs/08-porting-checklist.md) | Copy this into a new app, step by step |
 | 09 | [Convx: long-press](docs/09-convx-longpress.md) | How a glass tab bar does hold → lens → anchored menu |
+| 10 | [Convx: material parity](docs/10-convx-material-parity.md) | Full nav-bar trace + why a copy looks like "just blur" |
 
 Copy-paste starting points live in [`snippets/`](snippets/):
 

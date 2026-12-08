@@ -4,85 +4,130 @@
  * Copy this file, change the package, and you have working glass.
  * The only thing you must supply is `backdrop` (see docs/02).
  *
- * Effect order is load-bearing: vibrancy → blur → lens.
+ * Effect order is load-bearing: colorControls(saturation) → blur → lens.
  * `lens()` must be LAST or the blur smears the refraction away.
+ *
+ * The numbers below are the ones the reference nav bar ships with. They are
+ * deliberately unexciting: small blur, high saturation, a broad lens, and a
+ * *directional* rim. If your glass reads as "just blur", it is almost always
+ * because blur is too large and the rim is a uniform border instead of a
+ * gradient. See docs/10-convx-material-parity.md.
+ *
+ *   blur      3dp    - small on purpose: the LENS bends the image, not the blur
+ *   saturation 2.0x  - glass concentrates colour; blur alone turns it grey
+ *   lens      24dp / 28dp - ~0.60 / 0.69 of a 48dp band, scaled to a 56dp row
+ *   rim       0.8dp white@0.30 at 42.5° - a gradient, not a stroke
+ *   lift      white@0.15 over the sample - the "milkiness" of real glass
  */
 package com.example.liquidglass.snippets
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.liquidglass.backdrop.Backdrop
 import com.example.liquidglass.backdrop.drawBackdrop
 import com.example.liquidglass.backdrop.effects.blur
+import com.example.liquidglass.backdrop.effects.colorControls
 import com.example.liquidglass.backdrop.effects.lens
-import com.example.liquidglass.backdrop.effects.vibrancy
 import com.example.liquidglass.backdrop.highlight.Highlight
+import com.example.liquidglass.backdrop.highlight.HighlightStyle
 import com.example.liquidglass.backdrop.shadow.Shadow
 
-/** Dark-theme fill. On light themes use Black @ 0.06. */
-private val GlassFill = Color.White.copy(alpha = 0.10f)
+/** Backdrop blur. Kept small — the lens does the visual work. */
+private val BlurRadius = 3.dp
 
-/** The rim. Stays white in BOTH themes — glass catches light. */
-private val GlassStroke = Color.White.copy(alpha = 0.24f)
+/** Saturation multiplier applied before blur. 2.0 is the reference value. */
+private const val Saturation = 2f
+
+/** Lens band. ~0.6 of a 48dp band, sized to a 56dp row. */
+private val LensHeight = 24.dp
+private val LensAmount = 28.dp
+
+/** Directional specular rim. A uniform 1dp border reads as paint. */
+private val RimWidth = 0.8.dp
+private const val RimAlpha = 0.30f
+private const val RimAngle = 42.5f
+
+/** Dark hairline just OUTSIDE the bright rim; the contrast sells the depth. */
+private val OuterRimWidth = 1.2.dp
+private const val OuterRimAlpha = 0.20f
+
+/** White lift over the blurred sample — not a dark smoke. */
+private const val SurfaceLift = 0.15f
 
 /**
- * A frosted pill that samples [backdrop] with a white-lift tint and hairline rim.
+ * Strokes a shape *behind* the surface, half outside its bounds. The glass
+ * engine paints its bright rim inside the shape; this darker line outside it
+ * stops the bar from melting into a light background. The parent must not clip.
+ */
+private fun Modifier.outerRim(shape: Shape, width: Dp, color: Color): Modifier =
+    drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val stroke = Stroke(width = width.toPx())
+        onDrawBehind { drawOutline(outline, color = color, style = stroke) }
+    }
+
+/**
+ * A liquid-glass pill: saturation → small blur → full-surface lens, a
+ * directional specular rim, a soft drop shadow and a dark outer hairline.
  *
  * @param backdrop what is behind this surface — see docs/02-backdrop-capture.md
- * @param shape must be the SAME shape you pass to [Modifier.clip] here; the
- *        shader samples outside the silhouette otherwise and you get a fringe.
+ * @param shape must be the SAME shape the lens uses; a mismatch samples outside
+ *        the silhouette and you get a fringe.
  */
 @Composable
 fun GlassPill(
     backdrop: Backdrop,
     shape: Shape,
     modifier: Modifier = Modifier,
-    containerColor: Color = GlassFill,
-    refractionHeight: Float = 20.dp.value,
-    refractionAmount: Float = 18.dp.value,
-    blurRadius: Float = 18.dp.value,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
         modifier
-            .clip(shape)
+            .outerRim(shape, OuterRimWidth, Color.Black.copy(alpha = OuterRimAlpha))
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
                 effects = {
-                    // 1. lift colour BEFORE blurring: the contrast boost is
-                    //    applied to distinct colours, so it reads as vibrancy
-                    //    rather than as extra brightness.
-                    vibrancy()
+                    // 1. Boost saturation BEFORE blurring: the boost is applied
+                    //    to distinct colours, so it reads as vibrancy rather
+                    //    than as extra brightness. This is what makes colours
+                    //    behind the glass pop instead of washing out.
+                    colorControls(saturation = Saturation)
 
-                    // 2. frost. Radius is in PX, hence .toPx() on a dp value.
-                    blur(blurRadius.dp.toPx())
+                    // 2. Frost. Small radius; height/amount are in PX.
+                    blur(BlurRadius.toPx())
 
-                    // 3. bend the rim. LAST, always. Cost is proportional to
-                    //    the perimeter thanks to the shader's early-out, so a
-                    //    big surface is not much worse than a small one.
-                    lens(
-                        refractionHeight = refractionHeight.dp.toPx(),
-                        refractionAmount = refractionAmount.dp.toPx(),
+                    // 3. Bend the whole surface. LAST, always.
+                    lens(LensHeight.toPx(), LensAmount.toPx())
+                },
+                // 4. Directional specular gradient — bright at 42.5°, fading
+                //    around the rim. This is the "lit edge", not a border.
+                highlight = {
+                    Highlight(
+                        width = RimWidth,
+                        style = HighlightStyle.Default(
+                            color = Color.White.copy(alpha = RimAlpha),
+                            angle = RimAngle,
+                        ),
                     )
                 },
-                // 0.5dp directional specular — not a border.
-                highlight = { Highlight.Default },
-                // Lighter than Material elevation: glass floats, it is not mounted.
-                shadow = { Shadow(radius = 24.dp, alpha = 0.22f) },
-                // 4. the tint. Never skip this: text needs a readable body.
-                onDrawSurface = { drawRect(containerColor) },
-            )
-            // Hairline fallback rim. Visible on API < 33 where the highlight
-            // shader is unavailable, and adds a crisp edge on all versions.
-            .border(1.dp, GlassStroke, shape),
+                // 5. Glass floats, it is not mounted: a soft, wide shadow.
+                shadow = { Shadow.Default },
+                // 6. The body. White lift over the sample, not an opaque fill;
+                //    an opaque fill kills the refraction the lens produces.
+                onDrawSurface = {
+                    drawRect(Color.White.copy(alpha = SurfaceLift))
+                },
+            ),
         content = content,
     )
 }
@@ -91,19 +136,22 @@ fun GlassPill(
  * ── Variants ──────────────────────────────────────────────────────────────
  *
  * Light theme:
- *     containerColor = Color.Black.copy(alpha = 0.06f)
- *     highlight      = { Highlight.Default.copy(alpha = 0.8f) }
- *     shadow         = { Shadow(radius = 20.dp, alpha = 0.16f) }
+ *     SurfaceLift ≈ 0.40, rim alpha 0.40, Shadow.Default
+ *     (dark glass tints nothing; light glass needs the extra body)
  *
  * Cheapest (constantly animating chrome):
- *     use Modifier.drawPlainBackdrop(...) + Modifier.border(...)
- *     drop `highlight` and `shadow`, keep the border
+ *     Modifier.drawPlainBackdrop(...) + .border(1.dp, White@0.24, shape)
+ *     drop `highlight` and `shadow`
  *
- * Small surface (chip, icon, 40dp puck) — scale everything down:
- *     refractionHeight = 8f.dp.toPx()
- *     refractionAmount = 10f.dp.toPx()
- *     blurRadius       = 10f.dp.toPx()
+ * Small surface (chip, icon, 40dp puck) — scale everything down ~2x:
+ *     blur 4.dp, lens 10.dp / 14.dp, rim 0.5.dp
  *
  * Thick / pressed feel:
  *     innerShadow = { InnerShadow(radius = 6.dp, alpha = 0.4f) }
+ *
+ * Wrong-recipe tells (all of these read as "just blur"):
+ *     blur ≥ 12dp            detail gone, nothing left for the lens to bend
+ *     no colorControls(...)  colours grey out
+ *     .border(1.dp, white)   flat stroke instead of light
+ *     flat opaque fill       hides the sample entirely
  */

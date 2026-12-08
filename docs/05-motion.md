@@ -20,7 +20,7 @@ because each of these is tuned for a different perceived mass:
 
 ```kotlin
 private val valueSpec   = spring<Float>(1f,    1000f, 0.001f)  // tab index: snappy, no overshoot
-private val pressSpec   = spring<Float>(0.5f,   300f, 0.001f)  // press in/out: soft
+private val pressSpec   = spring<Float>(1f,    1000f, 0.001f)  // press in/out: instant, no bounce
 private val scaleXSpec  = spring<Float>(0.6f,   250f, 0.001f)  // horizontal swell
 private val scaleYSpec  = spring<Float>(0.7f,   250f, 0.001f)  // vertical swell (a touch softer)
 private val velocitySpec = spring<Float>(0.5f,  300f, 0.01f)
@@ -74,16 +74,25 @@ Then `pressProgress` (0→1) feeds everything visual:
 
 ```kotlin
 lens(
-    refractionHeight = 12f.dp.toPx() * progress,
-    refractionAmount = 16f.dp.toPx() * progress,
+    refractionHeight = 10.dp.toPx() * progress,
+    refractionAmount = 14.dp.toPx() * progress,
     chromaticAberration = true,
+    chromaticAberrationAmount = 0.5f,
 )
+
+// ...while the rest frost fades OUT, so the press "comes into focus":
+blur(8.dp.toPx() * (1f - progress))
 ```
 
 The lens **does not exist at rest**. `refractionHeight * 0 = 0`, and `lens()`
 early-returns when the height is ≤ 0 — so there is zero shader work on an
 idle puck. It only materialises under the finger, which is both cheaper and
 more magical.
+
+The reason the press *reads* as glass, though, is the crossfade: blur × (1−p)
+against lens × p. The same surface goes from frosted to optically sharp under
+your finger. A lens that fades in over an already-frosted surface looks like a
+smudge; the sharpening is the payoff.
 
 ---
 

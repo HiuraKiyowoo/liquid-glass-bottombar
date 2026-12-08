@@ -68,7 +68,7 @@ Box(
         .drawBackdrop(
             backdrop = backdrop,
             shape = { RoundedCornerShape(28.dp) },
-            effects = { blur(18f.dp.toPx()) },
+            effects = { blur(3.dp.toPx()) },
             onDrawSurface = { drawRect(Color.White.copy(alpha = 0.10f)) },
         )
 )
@@ -83,9 +83,9 @@ it. This is frosted glass. No refraction yet — that's correct.
 
 ```kotlin
 effects = {
-    vibrancy()
-    blur(18f.dp.toPx())
-    lens(20f.dp.toPx(), 18f.dp.toPx())   // last, always
+    colorControls(saturation = 2f)       // colour first
+    blur(3.dp.toPx())                    // small, on purpose
+    lens(24.dp.toPx(), 28.dp.toPx())     // last, always
 }
 ```
 
@@ -94,9 +94,10 @@ grid) behind it — on flat colour you will see nothing.
 
 Tune:
 
-- `refractionHeight` 18–22dp
-- `refractionAmount` 16–20dp
-- must be **greater than** the blur radius
+- `refractionHeight` ≈ 0.6 × 48dp, scaled to your row height
+- `refractionAmount` ≈ 0.69 × 48dp
+- must be **much greater than** the blur radius; if blur ≈ lens you get a
+  soft smear instead of a bend
 
 ---
 
@@ -145,13 +146,18 @@ effects = {
     val p = pressProgress            // 0..1
     if (p > 0.01f) {
         vibrancy()
-        blur(18f.dp.toPx())
-        lens(20f.dp.toPx() * p, 18f.dp.toPx() * p, chromaticAberration = true)
+        blur(8.dp.toPx() * (1f - p))                    // frost out
+        lens(
+            refractionHeight = 10.dp.toPx() * p,        // lens in
+            refractionAmount = 14.dp.toPx() * p,
+            chromaticAberration = true,
+        )
     }
 }
 ```
 
-Lens height scales with pressure → **zero shader cost at rest**.
+Lens height scales with pressure → **zero shader cost at rest**. The blur
+crossfade is what makes the press read as focus, not just deformation.
 
 **Verify:** idle surface uses no GPU; pressed surface refracts.
 
@@ -249,13 +255,13 @@ fun GlassSmokeTest() {
                     backdrop = backdrop,
                     shape = { shape },
                     effects = {
-                        vibrancy()
-                        blur(18f.dp.toPx())
-                        lens(20f.dp.toPx(), 18f.dp.toPx())
+                        colorControls(saturation = 2f)
+                        blur(3.dp.toPx())
+                        lens(24.dp.toPx(), 28.dp.toPx())
                     },
                     highlight = { Highlight.Default },
-                    shadow = { Shadow(radius = 24.dp, alpha = 0.22f) },
-                    onDrawSurface = { drawRect(Color.White.copy(alpha = 0.10f)) },
+                    shadow = { Shadow.Default },
+                    onDrawSurface = { drawRect(Color.White.copy(alpha = 0.15f)) },
                 ),
         )
     }
