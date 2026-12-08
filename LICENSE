@@ -19,28 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-THIRD-PARTY NOTICES
-
-This repository vendors code from other projects. Those portions remain under
-their original licenses and are NOT covered by the MIT license above:
-
-1. app/src/main/java/com/example/liquidglass/backdrop/**
-   Vendored from Kyant0/backdrop v2.0.0
-   https://github.com/Kyant0/backdrop
-   Copyright 2025 Kyant0
-   Licensed under the Apache License, Version 2.0
-   http://www.apache.org/licenses/LICENSE-2.0
-
-2. app/src/main/java/com/example/liquidglass/backdrop/GlassPool.kt
-   Convx Project (C) 2026
-   https://github.com/cosmictaserdev-creator/Convx
-   Licensed under GPL-3.0
-
-3. Behaviour ports (folding chrome, press/drag physics) are re-implementations
-   inspired by cosmictaserdev-creator/Convx (GPL-3.0) and
-   Kyant0/AndroidLiquidGlass (Apache-2.0). Documentation in docs/ describes
-   behaviour only; no GPL source is copied into this repository's MIT-licensed
-   code.
