@@ -72,7 +72,8 @@ internal object GlassSpec {
     /** Selection puck: refraction only exists while pressed. */
     val PuckLensHeight = 10.dp
     val PuckLensAmount = 14.dp
-    const val PuckAberration = 0.5f
+    /** Full dispersion, as the reference's `chromaticAberration = true` implies. */
+    const val PuckAberration = 1f
     val PuckRimWidth = 0.5.dp
     val PuckInnerShadowRadius = 8.dp
     const val PuckInnerShadowAlpha = 0.15f

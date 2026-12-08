@@ -88,7 +88,8 @@ fun SelectionPuck(
                             // Small surface only: dispersion is 3 texture
                             // samples. Fine here, too expensive on a full bar.
                             chromaticAberration = true,
-                            chromaticAberrationAmount = 0.5f,
+                            // omit chromaticAberrationAmount for full (1.0)
+                            // dispersion — that is the reference default.
                         )
                     },
                     // Every decoration fades in WITH the press: at rest the
@@ -117,7 +118,8 @@ fun SelectionPuck(
                             refractionHeight = LensHeight.toPx() * p,
                             refractionAmount = LensAmount.toPx() * p,
                             chromaticAberration = true,
-                            chromaticAberrationAmount = 0.5f,
+                            // omit chromaticAberrationAmount for full (1.0)
+                            // dispersion — that is the reference default.
                         )
                     },
                     // Glyphs only: no rim, no shadow — those belong to layer A.

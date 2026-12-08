@@ -397,69 +397,76 @@ private fun NavPill(
     // edge. The bar itself does NOT scale — growing the whole bar would zoom
     // its own backdrop sample; only the selection slot grows.
     Box(modifier) {
-        // The nav surface, recorded so the puck can re-use the same material.
+        // 0 — the nav surface. It is recorded BEFORE any glyph is drawn, so the
+        //     puck's "surface fade" layer holds glass only. The reference does
+        //     the same: its surface layer is the shell, the tabs are a separate
+        //     layer. Recording the glyphs here would double them inside the puck.
         Box(Modifier.fillMaxSize().layerBackdrop(surfaceBackdrop)) {
             GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
-                // Additive finger sheen: the surface lights up where touched.
+                // Additive finger sheen: part of the material, not the glyphs.
                 Box(Modifier.fillMaxSize().then(press.sheen))
+            }
+        }
 
-                Row(
-                    Modifier
-                        .width(expandedWidth)
-                        .fillMaxHeight()
-                        .alpha(tabsAlpha)
-                        .padding(horizontal = 4.dp)
-                        .then(press.modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    tabs.forEachIndexed { index, tab ->
-                        ChromeTab(
-                            tab = tab,
-                            selected = index == selectedIndex,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .graphicsLayer {
-                                    // Every cell grows with the press, not just
-                                    // the selected one — the whole row leans in
-                                    // toward the finger. Glyphs are not backdrop,
-                                    // so scaling here is safe.
-                                    val s = 1f + 0.2f * press.pressProgress
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
-                        )
-                    }
-                }
-
-                // Collapsed / searching: only the selected tab, centred.
-                val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .alpha(leftAlpha)
-                        .clickable(
-                            interactionSource = noRipple,
-                            indication = null,
-                            enabled = fold > 0.5f,
-                            onClick = onExpandRequest,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (leftTab != null) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
-                            Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+        // 1 — visible tabs. Clipped to the pill so the press zoom stays inside.
+        Box(Modifier.fillMaxSize().clip(Capsule)) {
+            Row(
+                Modifier
+                    .width(expandedWidth)
+                    .fillMaxHeight()
+                    .alpha(tabsAlpha)
+                    .padding(horizontal = 4.dp)
+                    .then(press.modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    ChromeTab(
+                        tab = tab,
+                        selected = index == selectedIndex,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                // Every cell grows with the press, not just the
+                                // selected one — the whole row leans in toward
+                                // the finger. Glyphs are not backdrop, so a layer
+                                // scale is safe here.
+                                val scale = 1f + 0.2f * press.pressProgress
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
+                    )
                 }
             }
         }
 
-        // Hidden accent copy of the same row. Glyphs only (no surface), so the
-        // tint maps 1:1 onto the icons; alpha(0f) hides it while layerBackdrop
-        // records it. This is what the puck's second layer refracts.
+        // 2 — collapsed / searching: only the selected tab, centred.
+        val leftTab = tabs.getOrNull(selectedIndex) ?: tabs.firstOrNull()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .alpha(leftAlpha)
+                .clickable(
+                    interactionSource = noRipple,
+                    indication = null,
+                    enabled = fold > 0.5f,
+                    onClick = onExpandRequest,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (leftTab != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(leftTab.icon, leftTab.label, tint = Color.White, modifier = Modifier.size(24.dp))
+                    Text(leftTab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // 3 — hidden accent copy of the row. Glyphs only, no surface, so the
+        //     tint maps 1:1 onto the icons. alpha(0f) hides it but layerBackdrop
+        //     still records it: this is what the puck's second layer refracts.
+        //     Composed unconditionally — alpha 0 does not stop recording.
         Row(
             Modifier
                 .width(expandedWidth)
@@ -479,17 +486,17 @@ private fun NavPill(
                         .weight(1f)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            // Match the visible row's zoom exactly: the refracted
-                            // glyph must sit under the one you can see.
-                            val s = 1f + 0.2f * press.pressProgress
-                            scaleX = s
-                            scaleY = s
+                            // Match the visible row's zoom exactly, so the
+                            // refracted glyph sits under the one you can see.
+                            val scale = 1f + 0.2f * press.pressProgress
+                            scaleX = scale
+                            scaleY = scale
                         },
                 )
             }
         }
 
-        // Puck over the labels. Two layers, see SelectionPuck.
+        // 4 — the puck, over the labels. Two layers, see SelectionPuck.
         Box(
             Modifier
                 .fillMaxSize()
@@ -504,8 +511,8 @@ private fun NavPill(
                     .fillMaxHeight()
                     .width(slot)
                     // Grow in LAYOUT, not with graphicsLayer: a layer scale
-                    // would zoom the backdrop sample. Velocity stretch lives in
-                    // the same numbers Convx uses.
+                    // would zoom the backdrop sample. Velocity stretch uses the
+                    // same numbers as the reference.
                     .pressGrow(
                         widthScale = press.scaleX /
                             (1f - (press.velocity / 10f * 0.75f).coerceIn(-0.2f, 0.2f)),
