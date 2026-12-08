@@ -244,6 +244,10 @@ and the whole material. `GlassSpec` holds every number.
 | finger sheen | implemented, never attached | drawn over the surface |
 | glyph scale | static | all cells `1 → 1.2` with press |
 | slot growth | `graphicsLayer` scale (zoomed the sample) | `layout` re-measure, 1:1 sample |
+| surface layer | included the icons | shell only; icons are a separate layer |
+| dark rim | uniform 1.2dp stroke drawn behind | 1.6dp, two diagonal gradient passes over the glass |
+| shell motion | none | 4dp growth + tanh pull toward the finger |
+| sheen spring | same spring as the press | its own slower spring (0.5 / 300) |
 | hold lens | none | second puck on the held tab |
 
 The single most visible change is `blur 18dp → 3dp` plus layer B. The bar stops
@@ -294,3 +298,37 @@ looking like frosted plastic and starts bending the text under it.
   non-GPL project.
 - `GlassPool.kt` in this repo is the one GPL-derived file; it is isolated and
   documented in `LICENSE`.
+
+---
+
+## 9. Residual differences (deliberate)
+
+These are the only places this demo is not pixel-identical, and why:
+
+| Difference | Why it is acceptable |
+|---|---|
+| Silhouette is a plain `Capsule`, the reference uses a *continuous* capsule (squircle-curvature) | At a full-round cap the two differ by well under 1px at bar scale. Implementing continuous curvature is worth it for cards/sheets, not a stadium. |
+| Backdrop capture runs at full resolution; the reference drops to ~0.30 for a 3dp blur | Full resolution is sharper and this demo is not shipping a music player on mid-range hardware. `backdropScale` is documented in docs/06 if you need the saving. |
+| Fold/collapse timings (`317ms` / `251ms`, gooey pulse) are not copied | They belong to the reference's two-state chrome, which this demo replaced with a different fold geometry. The glass does not depend on them. |
+| No search circle / mini-player flight parity | Out of scope: the material is the subject of this repo, not the whole app shell. |
+
+Everything that makes the *material* read as glass — saturation, blur, lens,
+rim, dark rim, shadow, the two-layer puck, the shell deformation — is at parity.
+
+## 10. Device check (do this before calling it done)
+
+On a real device, with a busy list behind the bar:
+
+1. **Rest**: colours behind the bar should look *more saturated* than the same
+   colours outside it, and the top-left edge should catch a bright gradient.
+   If the bar looks grey and flat, the saturation step is missing.
+2. **Press**: the frost must disappear and the text under your finger must
+   stretch and split into faint red/blue fringes at the edges. If you see a
+   soft circle instead, layer B is not being recorded.
+3. **Drag**: the shell should lag a few dp behind your finger; the slot should
+   squash along the direction of travel, not zoom.
+4. **Release**: one spring settles everything, no bounce past ~4%.
+5. **Long-press**: the puck appears on the tab under your finger (even an
+   unselected one) and the menu grows out of that tab.
+
+If 2 fails, nothing else matters — go back to §4 layer B.
