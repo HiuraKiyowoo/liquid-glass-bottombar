@@ -61,7 +61,9 @@ internal class GlassPress(
     private val range: ClosedRange<Float>,
 ) {
     private val valueSpec = spring<Float>(1f, 1000f, 0.001f)
-    private val pressSpec = spring<Float>(0.5f, 300f, 0.001f)
+    // Reference press is critically damped and fast: the glass must appear
+    // on touch, not ease in over ~300ms.
+    private val pressSpec = spring<Float>(1f, 1000f, 0.001f)
     private val scaleXSpec = spring<Float>(0.6f, 250f, 0.001f)
     private val scaleYSpec = spring<Float>(0.7f, 250f, 0.001f)
     private val velocitySpec = spring<Float>(0.5f, 300f, 0.01f)
@@ -108,6 +110,9 @@ internal class GlassPress(
 
     val value: Float get() = valueAnim.value
     val pressProgress: Float get() = pressAnim.value
+
+    /** Normalised drag velocity: stretches the puck along its travel. */
+    val velocity: Float get() = velocityAnim.value
     val scaleX: Float get() = scaleXAnim.value
     val scaleY: Float get() = scaleYAnim.value
 
@@ -184,7 +189,7 @@ internal class GlassPress(
     val sheen: Modifier = Modifier.drawWithContent {
         val p = pressAnim.value
         if (p > 0f) {
-            drawRect(color = Color.White.copy(alpha = 0.06f * p), blendMode = BlendMode.Plus)
+            drawRect(color = Color.White.copy(alpha = 0.08f * p), blendMode = BlendMode.Plus)
             val pos = fingerAnim.value - startFinger
             val spot = Color.White.copy(alpha = 0.15f * p)
             drawRect(

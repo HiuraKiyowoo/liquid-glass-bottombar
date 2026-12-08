@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -77,6 +79,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -89,6 +92,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -99,9 +103,14 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.liquidglass.backdrop.Backdrop
 import com.example.liquidglass.backdrop.drawBackdrop
+import com.example.liquidglass.backdrop.backdrops.layerBackdrop
+import com.example.liquidglass.backdrop.backdrops.rememberCombinedBackdrop
+import com.example.liquidglass.backdrop.backdrops.rememberLayerBackdrop
 import com.example.liquidglass.backdrop.effects.blur
+import com.example.liquidglass.backdrop.effects.colorControls
 import com.example.liquidglass.backdrop.effects.lens
 import com.example.liquidglass.backdrop.effects.vibrancy
+import com.example.liquidglass.backdrop.highlight.HighlightStyle
 import com.example.liquidglass.backdrop.highlight.Highlight
 import com.example.liquidglass.backdrop.shadow.InnerShadow
 import com.example.liquidglass.backdrop.shadow.Shadow
@@ -112,10 +121,6 @@ private val ChromeGap = 8.dp
 
 /** iOS systemRed (dark) — the Convx accent. */
 internal val GlassAccent = Color(0xFFFF453A)
-
-/** White lift over near-black, not a dark smoke (Convx BaseSurfaceOpacityDark ~0.15). */
-private val GlassFill = Color(0x29FFFFFF)
-private val GlassStroke = Color(0x26FFFFFF)
 
 data class GlassTab(
     val label: String,
@@ -130,29 +135,46 @@ data class NowPlaying(
     val thumbnail: List<Color>,
 )
 
-/** A frosted pill that samples [backdrop] with Convx's white-lift + hairline rim. */
+/** A frosted pill: saturation lift → small blur → full-surface lens, plus a directional rim. */
 @Composable
 private fun GlassPill(
     backdrop: Backdrop,
     shape: Shape,
     modifier: Modifier,
-    containerColor: Color = GlassFill,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
         modifier
-            .clip(shape)
+            // Dark hairline first: it sits half outside the surface, under the
+            // bright rim the glass engine paints inside.
+            .outerRim(
+                shape = shape,
+                width = GlassSpec.OuterRimWidth,
+                color = Color.Black.copy(alpha = GlassSpec.OuterRimAlpha),
+            )
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
                 effects = {
-                    vibrancy()
-                    blur(18f.dp.toPx())
-                    lens(20f.dp.toPx(), 18f.dp.toPx())
+                    // Order is load-bearing: colour first, then blur, lens last.
+                    colorControls(saturation = GlassSpec.Saturation)
+                    blur(GlassSpec.BarBlur.toPx())
+                    lens(GlassSpec.BarLensHeight.toPx(), GlassSpec.BarLensAmount.toPx())
                 },
-                onDrawSurface = { drawRect(containerColor) },
-            )
-            .border(1.dp, GlassStroke, shape),
+                highlight = {
+                    Highlight(
+                        width = GlassSpec.BarRimWidth,
+                        style = HighlightStyle.Default(
+                            color = Color.White.copy(alpha = GlassSpec.BarRimAlpha),
+                            angle = GlassSpec.BarRimAngle,
+                        ),
+                    )
+                },
+                shadow = { Shadow.Default },
+                onDrawSurface = {
+                    drawRect(Color.White.copy(alpha = GlassSpec.BarBaseLift))
+                },
+            ),
         content = content,
     )
 }
@@ -362,12 +384,21 @@ private fun NavPill(
         }
     }
 
-    // The puck is a SIBLING of the glass, not a child: GlassPill clips to the
-    // capsule, and a clipped puck cannot swell past the bar edge. That spill is
-    // exactly the "bar grows while you hold it" read in the reference.
+    // Records the bar's own tab row (glyphs over a glass sample). The puck
+    // refracts page + row together; sampling only the page is exactly what
+    // makes a selection pill look like a blurred blob instead of glass.
+    val tabsBackdrop = rememberLayerBackdrop()
+    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
+    val pressed by remember(press) {
+        derivedStateOf { press.pressProgress > 0f || press.longPressProgress > 0f }
+    }
+
+    // The puck is a SIBLING of the glass, not a child: the glass engine masks
+    // itself to the capsule, and a masked puck cannot swell past the bar edge.
+    // That spill is the "bar grows while you hold it" read in the reference.
     Box(
         modifier.graphicsLayer {
-            // Whole-bar swell, Convx's layerBlock: +16dp of width at full press.
+            // Whole-bar swell: +16dp of width at full press.
             val p = press.pressProgress
             val w = size.width.coerceAtLeast(1f)
             val grow = 1f + (16.dp.toPx() / w) * p
@@ -376,6 +407,10 @@ private fun NavPill(
         },
     ) {
         GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
+            // Additive finger sheen over the whole surface (glass lighting up
+            // where it is touched), drawn above the material, below the glyphs.
+            Box(Modifier.fillMaxSize().then(press.sheen))
+
             Row(
                 Modifier
                     .width(expandedWidth)
@@ -392,8 +427,57 @@ private fun NavPill(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .graphicsLayer {
+                                // Selected glyph grows with the press, in sync
+                                // with the puck, so it reads as one object.
+                                val s = if (index == selectedIndex) {
+                                    1f + 0.12f * press.pressProgress
+                                } else {
+                                    1f
+                                }
+                                scaleX = s
+                                scaleY = s
+                            }
                             .onGloballyPositioned { tabBounds[index] = it.boundsInWindow() },
                     )
+                }
+            }
+
+            // Hidden copy of the same row, drawn over its own glass sample and
+            // tinted with the accent. alpha(0f) hides it; layerBackdrop still
+            // records every pixel into [tabsBackdrop] for the puck to refract.
+            // Only composed while pressed — an idle lens pass is wasted work.
+            if (pressed) {
+                Row(
+                    Modifier
+                        .width(expandedWidth)
+                        .fillMaxHeight()
+                        .clearAndSetSemantics {}
+                        .alpha(0f)
+                        .layerBackdrop(tabsBackdrop)
+                        .padding(horizontal = 4.dp)
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { Capsule },
+                            effects = {
+                                vibrancy()
+                                blur(GlassSpec.CopyBlur.toPx())
+                                lens(GlassSpec.CopyLensHeight.toPx(), GlassSpec.CopyLensAmount.toPx())
+                            },
+                            highlight = null,
+                            shadow = null,
+                        )
+                        // After drawBackdrop: tints the glyphs, not the sample.
+                        .graphicsLayer { colorFilter = ColorFilter.tint(GlassAccent) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        ChromeTab(
+                            tab = tab,
+                            selected = index == selectedIndex,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
             }
 
@@ -430,14 +514,18 @@ private fun NavPill(
         ) {
             SelectionPuck(
                 backdrop = backdrop,
+                combinedBackdrop = combinedBackdrop,
                 pressProgress = press.pressProgress,
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(slot)
                     .graphicsLayer {
                         translationX = (slot * press.value).toPx()
-                        scaleX = press.scaleX
-                        scaleY = press.scaleY
+                        // Press swell plus velocity stretch: dragging fast
+                        // squashes the puck along its travel, like liquid.
+                        val v = press.velocity / 10f
+                        scaleX = press.scaleX / (1f - (v * 0.75f).coerceIn(-0.2f, 0.2f))
+                        scaleY = press.scaleY * (1f - (v * 0.25f).coerceIn(-0.2f, 0.2f))
                     },
             )
 
@@ -447,6 +535,7 @@ private fun NavPill(
             if (heldIndex != null && press.longPressProgress > 0.01f) {
                 SelectionPuck(
                     backdrop = backdrop,
+                    combinedBackdrop = combinedBackdrop,
                     pressProgress = press.longPressProgress,
                     modifier = Modifier
                         .fillMaxHeight()
@@ -467,42 +556,59 @@ private fun NavPill(
 @Composable
 private fun SelectionPuck(
     backdrop: Backdrop,
+    combinedBackdrop: Backdrop,
     pressProgress: Float,
     modifier: Modifier,
 ) {
+    // At rest: a flat wash. Pressed: the lens appears, sampling BOTH the page
+    // and the bar's own tinted tab row (combinedBackdrop), so the glyphs under
+    // the puck bend — that is the part that reads as glass.
+    if (pressProgress <= 0.01f) {
+        Box(
+            modifier.drawWithCache {
+                val outline = Capsule.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    drawOutline(outline, Color.White.copy(alpha = GlassSpec.PuckRestWash))
+                }
+            },
+        )
+        return
+    }
+
+    val progress = pressProgress.coerceIn(0f, 1f)
     Box(
-        modifier
-            .clip(Capsule)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { Capsule },
-                effects = {
-                    val progress = pressProgress
-                    vibrancy()
-                    // The lens itself only exists while pressed: at rest the puck
-                    // is a plain tinted lozenge, on touch it turns into glass.
-                    lens(
-                        refractionHeight = 12f.dp.toPx() * progress,
-                        refractionAmount = 16f.dp.toPx() * progress,
-                        chromaticAberration = true,
-                    )
-                },
-                highlight = {
-                    Highlight.Default.copy(alpha = 0.35f + 0.65f * pressProgress)
-                },
-                shadow = {
-                    Shadow(radius = 10.dp, alpha = 0.35f * pressProgress)
-                },
-                innerShadow = {
-                    InnerShadow(radius = 6.dp, alpha = 0.5f * pressProgress)
-                },
-                onDrawSurface = {
-                    // Tint fades as the lens takes over, so the pressed puck reads
-                    // as glass rather than a grey pill on top of glass.
-                    drawRect(Color.White.copy(alpha = 0.10f * (1f - pressProgress)))
-                    drawRect(Color.Black.copy(alpha = 0.06f * pressProgress))
-                },
-            ),
+        modifier.drawBackdrop(
+            backdrop = combinedBackdrop,
+            shape = { Capsule },
+            effects = {
+                lens(
+                    refractionHeight = GlassSpec.PuckLensHeight.toPx() * progress,
+                    refractionAmount = GlassSpec.PuckLensAmount.toPx() * progress,
+                    // depthEffect bends along the surface normal as well as the
+                    // SDF gradient — without it the warp is a flat smear.
+                    depthEffect = true,
+                    chromaticAberration = true,
+                    chromaticAberrationAmount = GlassSpec.PuckAberration,
+                )
+            },
+            highlight = {
+                Highlight(width = GlassSpec.PuckRimWidth, alpha = progress)
+            },
+            shadow = null,
+            innerShadow = {
+                InnerShadow(
+                    radius = GlassSpec.PuckInnerShadowRadius * progress,
+                    color = Color.Black.copy(alpha = GlassSpec.PuckInnerShadowAlpha),
+                    alpha = progress,
+                )
+            },
+            onDrawSurface = {
+                // The rest wash fades out while the lens takes over; a hint of
+                // shade keeps the glyph beneath readable through the glass.
+                drawRect(Color.White.copy(alpha = GlassSpec.PuckRestWash * (1f - progress)))
+                drawRect(Color.Black.copy(alpha = GlassSpec.PuckPressedShade * progress))
+            },
+        ),
     )
 }
 

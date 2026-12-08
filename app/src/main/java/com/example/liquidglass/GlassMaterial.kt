@@ -1,0 +1,91 @@
+/*
+ * The nav-bar glass recipe, as a single place to read and tune.
+ *
+ * These numbers are the ones the reference nav bar actually ships with. They
+ * come from Kyant0/backdrop's catalog presets (Apache-2.0) as tuned for the
+ * Convx bar, and are reproduced here as plain values — no Convx code is copied.
+ *
+ * Why the values matter, in order of how much they change the look:
+ *
+ * 1. blur is SMALL (3dp). A big blur turns glass into a frosted slab: you stop
+ *    seeing the list behind it, and the lens has nothing to bend. This is the
+ *    single most common reason a "liquid glass" bar reads as "just blur".
+ * 2. saturation is HIGH (2.0x). Real glass concentrates colour; the bar must
+ *    make the colours behind it pop, not wash them to grey.
+ * 3. the lens runs along the whole pill (height ≈ half the bar height), so the
+ *    content bends near every edge instead of only at the very rim.
+ * 4. the specular rim is a directional gradient (42.5°), not a uniform border.
+ *    A uniform border reads as a painted stroke; a gradient reads as light.
+ * 5. the puck only becomes glass while pressed — at rest it is a flat wash, so
+ *    the press itself is what makes the glass appear.
+ */
+package com.example.liquidglass
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Tuning knobs for the glass material. Change here, not at call sites. */
+internal object GlassSpec {
+    /** Saturation multiplier applied before blur. 1 = no lift, 2 = reference. */
+    const val Saturation = 2f
+
+    /** Backdrop blur under the bar. Deliberately small — see the file header. */
+    val BarBlur = 3.dp
+
+    /**
+     * Lens band for the bar itself. The reference bar is 68dp tall with a
+     * 28.8dp band (0.60 × 48dp); this bar is 56dp, so the same *proportion*
+     * lands at ~24dp. Keeping the ratio, not the absolute dp, is what makes
+     * the warp read the same at a different height.
+     */
+    val BarLensHeight = 24.dp
+    val BarLensAmount = 28.dp
+
+    /** Specular rim: thin, bright, directional. */
+    val BarRimWidth = 0.8.dp
+    const val BarRimAlpha = 0.30f
+    const val BarRimAngle = 42.5f
+
+    /** White lift painted over the blurred sample (dark theme reads +13..15%). */
+    const val BarBaseLift = 0.15f
+
+    /** Dark hairline outside the bright rim; the contrast is what reads as depth. */
+    val OuterRimWidth = 1.2.dp
+    const val OuterRimAlpha = 0.20f
+
+    /** Selection puck: refraction only exists while pressed. */
+    val PuckLensHeight = 10.dp
+    val PuckLensAmount = 14.dp
+    const val PuckAberration = 0.5f
+    val PuckRimWidth = 1.dp
+    val PuckInnerShadowRadius = 8.dp
+    const val PuckInnerShadowAlpha = 0.15f
+
+    /** Flat tint at rest, easing clear as the lens takes over. */
+    const val PuckRestWash = 0.10f
+    const val PuckPressedShade = 0.03f
+
+    /** Copy layer the puck refracts: cheaper blur, stronger lens. */
+    val CopyBlur = 4.dp
+    val CopyLensHeight = 24.dp
+    val CopyLensAmount = 24.dp
+}
+
+/**
+ * Draws a stroked outline *behind* the surface, half of it outside the bounds.
+ *
+ * The glass engine draws its own bright rim inside the shape; this darker line
+ * just outside it is what stops the bar from melting into a light background.
+ * Must sit before `drawBackdrop` in the chain, and the parent must not clip.
+ */
+internal fun Modifier.outerRim(shape: Shape, width: Dp, color: Color): Modifier =
+    drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val stroke = Stroke(width = width.toPx())
+        onDrawBehind { drawOutline(outline, color = color, style = stroke) }
+    }
