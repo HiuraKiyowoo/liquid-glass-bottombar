@@ -406,7 +406,21 @@ private fun NavPill(
         //     puck's "surface fade" layer holds glass only. The reference does
         //     the same: its surface layer is the shell, the tabs are a separate
         //     layer. Recording the glyphs here would double them inside the puck.
-        Box(Modifier.fillMaxSize().layerBackdrop(surfaceBackdrop)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                // The shell deforms with the finger; the glyph row below does
+                // not. Apply this BEFORE the recording so both the on-screen
+                // glass and the puck's surface sample share the same transform.
+                .graphicsLayer(
+                    elasticStretchLayer(
+                        progress = { press.pressProgress },
+                        offset = { press.finger },
+                        magnitude = 2f,
+                    )
+                )
+                .layerBackdrop(surfaceBackdrop),
+        ) {
             GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
                 // Additive finger sheen: part of the material, not the glyphs.
                 Box(Modifier.fillMaxSize().then(press.sheen))

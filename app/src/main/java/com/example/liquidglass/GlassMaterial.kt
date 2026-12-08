@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 import com.example.liquidglass.backdrop.Backdrop
 
 /** Tuning knobs for the glass material. Change here, not at call sites. */
@@ -212,3 +214,42 @@ internal fun Modifier.pressGrow(widthScale: Float, heightScale: Float): Modifier
             child.placeRelative((w - grownW) / 2, (h - grownH) / 2)
         }
     }
+
+/**
+ * The shell "breathes": grows by ~4dp under the finger and is dragged a little
+ * toward it, with a tanh curve so the pull saturates instead of sliding away.
+ *
+ * Apply to the glass SHELL only, never to the glyph row — the reference keeps
+ * the tabs still while the surface they sit on deforms. That separation is what
+ * makes the bar feel like liquid in a skin rather than a moving sticker.
+ *
+ * `magnitude = 2f` for pills: the same feel as a circular button, with enough
+ * travel to read at bar width.
+ */
+internal fun elasticStretchLayer(
+    progress: () -> Float,
+    offset: () -> Offset,
+    magnitude: Float = 1f,
+): GraphicsLayerScope.() -> Unit = {
+    val width = size.width.toFloat()
+    val height = size.height.toFloat()
+    if (width > 0f && height > 0f) {
+        val p = progress().coerceIn(0f, 1f)
+        // ~4dp of growth at full press, eased by p.
+        val base = 1f + magnitude * 4.dp.toPx() / height * p
+        val maxOffset = size.minDimension.toFloat()
+        val finger = offset()
+        val maxDragScale = magnitude * 4.dp.toPx() / height
+        if (maxOffset > 0f && (finger.x != 0f || finger.y != 0f)) {
+            val initialDerivative = 0.05f
+            translationX = magnitude * maxOffset * tanh(initialDerivative * finger.x / maxOffset)
+            translationY = magnitude * maxOffset * tanh(initialDerivative * finger.y / maxOffset)
+            val angle = atan2(finger.y, finger.x)
+            scaleX = base + maxDragScale * abs(cos(angle) * finger.x / size.maxDimension) * (width / height).coerceAtMost(1f)
+            scaleY = base + maxDragScale * abs(sin(angle) * finger.y / size.maxDimension) * (height / width).coerceAtMost(1f)
+        } else {
+            scaleX = base
+            scaleY = base
+        }
+    }
+}

@@ -63,11 +63,13 @@ close but still not right.
 ```
  ┌─ page content (the list) ──────────────────────────────────────────┐
  │                                                                    │
- │  ╔═ 1. nav surface ═════════════════════════════════════════════╗  │
+ │  ╔═ 1. nav shell (recorded) ══════════════════════════════════╗  │
+ │  ║  elastic: +4dp grow, tanh pull toward the finger             ║  │
  │  ║  liquidGlass: saturation → blur 3dp → lens 28.8/33.1dp       ║  │
  │  ║  + directional rim 0.8dp white 30% @42.5°                    ║  │
- │  ║  + Shadow.Default            + dark outer rim 1.6dp 32%      ║  │
- │  ║  + surface: base 15% white lift + neutral tint               ║  │
+ │  ║  + Shadow.Default                                            ║  │
+ │  ║  + surface: white 15% lift (dark) / 40% (light)              ║  │
+ │  ║  + dark rim: 1.6dp black 32%, two diagonal gradients, ON TOP ║  │
  │  ╚══════════════════════════════════════════════════════════════╝  │
  │                                                                    │
  │  ┌─ 2. tab row (visible) ───────────────────────────────────────┐  │
@@ -209,8 +211,9 @@ Two passes give independent control and match the live app.
 | value spring | `spring(1f, 1000f, 0.001f)` |
 | velocity stretch | `scaleX /= 1 − (v·0.75)`; `scaleY *= 1 − (v·0.25)` |
 | panel tug | `4dp · sign(f) · EaseOut(|f|)`, `f = drag/totalWidth` |
-| bar scale | **none** — only the selection slot grows |
+| shell stretch | `lerp(1, 1 + 4dp/h, p)` + tanh pull toward the finger, shell only |
 | cell content scale | `1 → 1.2` for every cell, in sync with the slot |
+| elastic translation | `m · minDim · tanh(0.05 · finger / minDim)`, `m = 2` on pills |
 | collapse | `317ms`, morph `560ms` |
 | expand | `251ms`, morph `470ms` |
 | gooey blur pulse | `12dp` peak, `0 → 1 @ 50% → 0` over the transition |
@@ -259,13 +262,15 @@ looking like frosted plastic and starts bending the text under it.
    then `graphicsLayer { colorFilter = ColorFilter.tint(accent) }`.
 5. Puck = two `drawBackdrop`s, same shape: body over `page+surface·p`, glyphs
    over `tabs`.
-6. `blur × (1−p)` and `lens × p` in the same effects block.
-7. Grow the slot with a `layout` re-measure (`Constraints.fixed(grownW, grownH)`),
+6. The shell's elastic layer (`graphicsLayer`) goes on the shell only — never
+   wrap the glyph row in it, or the icons slide with the surface.
+7. `blur × (1−p)` and `lens × p` in the same effects block.
+8. Grow the slot with a `layout` re-measure (`Constraints.fixed(grownW, grownH)`),
    never `graphicsLayer { scaleX = … }` — scaling the layer magnifies the
    backdrop sample and the refraction stops matching the content.
-8. Rim/shadow/inner shadow alpha multiplied by `p`; surface wash by `(1−p)`.
-9. Press spring critically damped at stiffness 1000; scale springs may bounce.
-10. Verify on device: hold a tab — you must see the glyph *bend and fringe*, not
+9. Rim/shadow/inner shadow alpha multiplied by `p`; surface wash by `(1−p)`.
+10. Press spring critically damped at stiffness 1000; scale springs may bounce.
+11. Verify on device: hold a tab — you must see the glyph *bend and fringe*, not
     just a soft circle. If it doesn't, layer B or the lens is missing.
 
 ### Smoke test (what "correct" looks like)
