@@ -117,12 +117,6 @@ app/src/main/java/com/example/liquidglass/
     └── backdrops/          # Layer / Canvas / Combined / Frozen captures
 ```
 
-`backdrop/` is a vendored copy of
-[Kyant0/backdrop](https://github.com/Kyant0/backdrop) v2.0.0
-(Apache-2.0), patched to add a backdrop resolution scale and merged into a
-single Android source set. Keeping it vendored means the shader sources are
-**readable next to the app** — which is the whole point of this repo.
-
 ---
 
 ## Requirements
