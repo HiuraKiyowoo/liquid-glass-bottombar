@@ -393,18 +393,10 @@ private fun NavPill(
     }
 
     // The puck is a SIBLING of the glass, not a child: the glass engine masks
-    // itself to the capsule, and a masked puck cannot swell past the bar edge.
-    // That spill is the "bar grows while you hold it" read in the reference.
-    Box(
-        modifier.graphicsLayer {
-            // Whole-bar swell: +16dp of width at full press.
-            val p = press.pressProgress
-            val w = size.width.coerceAtLeast(1f)
-            val grow = 1f + (16.dp.toPx() / w) * p
-            scaleX = grow
-            scaleY = 1f + (grow - 1f) * 0.5f
-        },
-    ) {
+    // itself to the capsule, and a masked puck could not swell past the bar
+    // edge. The bar itself does NOT scale — growing the whole bar would zoom
+    // its own backdrop sample; only the selection slot grows.
+    Box(modifier) {
         // The nav surface, recorded so the puck can re-use the same material.
         Box(Modifier.fillMaxSize().layerBackdrop(surfaceBackdrop)) {
             GlassPill(backdrop, Capsule, Modifier.fillMaxSize()) {
@@ -428,13 +420,11 @@ private fun NavPill(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .graphicsLayer {
-                                    // Selected glyph grows with the press, in
-                                    // sync with the puck: one object, not two.
-                                    val s = if (index == selectedIndex) {
-                                        1f + 0.12f * press.pressProgress
-                                    } else {
-                                        1f
-                                    }
+                                    // Every cell grows with the press, not just
+                                    // the selected one — the whole row leans in
+                                    // toward the finger. Glyphs are not backdrop,
+                                    // so scaling here is safe.
+                                    val s = 1f + 0.2f * press.pressProgress
                                     scaleX = s
                                     scaleY = s
                                 }
@@ -485,7 +475,16 @@ private fun NavPill(
                 ChromeTab(
                     tab = tab,
                     selected = index == selectedIndex,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            // Match the visible row's zoom exactly: the refracted
+                            // glyph must sit under the one you can see.
+                            val s = 1f + 0.2f * press.pressProgress
+                            scaleX = s
+                            scaleY = s
+                        },
                 )
             }
         }
@@ -504,14 +503,16 @@ private fun NavPill(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(slot)
-                    .graphicsLayer {
-                        translationX = (slot * press.value).toPx()
-                        // Press swell plus velocity stretch: dragging fast
-                        // squashes the puck along its travel, like liquid.
-                        val v = press.velocity / 10f
-                        scaleX = press.scaleX / (1f - (v * 0.75f).coerceIn(-0.2f, 0.2f))
-                        scaleY = press.scaleY * (1f - (v * 0.25f).coerceIn(-0.2f, 0.2f))
-                    },
+                    // Grow in LAYOUT, not with graphicsLayer: a layer scale
+                    // would zoom the backdrop sample. Velocity stretch lives in
+                    // the same numbers Convx uses.
+                    .pressGrow(
+                        widthScale = press.scaleX /
+                            (1f - (press.velocity / 10f * 0.75f).coerceIn(-0.2f, 0.2f)),
+                        heightScale = press.scaleY *
+                            (1f - (press.velocity / 10f * 0.25f).coerceIn(-0.2f, 0.2f)),
+                    )
+                    .graphicsLayer { translationX = (slot * press.value).toPx() },
             )
 
             // Long-press lens: a second puck on whichever tab is held, driven by

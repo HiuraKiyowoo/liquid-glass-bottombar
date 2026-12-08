@@ -31,10 +31,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.liquidglass.backdrop.Backdrop
 
 /** Tuning knobs for the glass material. Change here, not at call sites. */
@@ -139,3 +142,31 @@ internal class SurfaceFadeBackdrop(
         }
     }
 }
+
+/**
+ * Grows the element by re-measuring it, NOT by scaling its layer.
+ *
+ * This distinction matters for glass: `graphicsLayer { scaleX = … }` scales the
+ * *already rendered* node, so the backdrop sample is magnified with it — the
+ * refraction zooms instead of staying 1:1 with the content behind the bar. The
+ * reference grows its selection slot in layout (`SubcomposeLayout`-free, a plain
+ * `layout` block) for exactly this reason.
+ *
+ * The child is measured at the grown size and centred inside the original
+ * bounds, so neighbours do not move.
+ */
+internal fun Modifier.pressGrow(widthScale: Float, heightScale: Float): Modifier =
+    layout { measurable, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        if (w <= 0 || h <= 0) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+        val grownW = (w * widthScale).roundToInt().coerceAtLeast(1)
+        val grownH = (h * heightScale).roundToInt().coerceAtLeast(1)
+        val child = measurable.measure(Constraints.fixed(grownW, grownH))
+        layout(w, h) {
+            child.placeRelative((w - grownW) / 2, (h - grownH) / 2)
+        }
+    }

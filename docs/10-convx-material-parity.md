@@ -71,13 +71,14 @@ close but still not right.
  │  ╚══════════════════════════════════════════════════════════════╝  │
  │                                                                    │
  │  ┌─ 2. tab row (visible) ───────────────────────────────────────┐  │
- │  │  icons + labels; unselected alpha 0.6, selected 1.0          │  │
- │  │  selected content scales 1 → 1.12 (1.2 in FoldingTabGroup)   │  │
+ │  │  icons + labels; selected 1.0, unselected white @ 62%        │  │
+ │  │  EVERY cell scales 1 → 1.2 with press (the row leans in)     │  │
  │  └──────────────────────────────────────────────────────────────┘  │
  │                                                                    │
  │  ┌─ 3. hidden accent copy (alpha 0, recorded) ──────────────────┐  │
- │  │  same icons, no surface, ColorFilter.tint(accent)            │  │
- │  │  → feeds tabsBackdrop                                        │  │
+ │  │  same icons at the same 1 → 1.2 zoom, no surface             │  │
+ │  │  ColorFilter.tint(accent) → feeds tabsBackdrop               │  │
+ │  │  always composed; alpha 0 does not stop layer recording      │  │
  │  └──────────────────────────────────────────────────────────────┘  │
  │                                                                    │
  │  ╔═ 4. puck layer A: glass body ════════════════════════════════╗  │
@@ -201,13 +202,15 @@ Two passes give independent control and match the live app.
 | tab spacing | `0dp` |
 | component spacing (pill ↔ search circle) | `8dp` |
 | press scale | `78/56 = 1.3929` |
+| slot growth | **re-measured in layout**, not `graphicsLayer` scale |
+| cell growth | every tab `1 → 1.2`, via `LocalLiquidBottomTabScale` |
 | press spring | `spring(1f, 1000f, 0.001f)` — critically damped, snappy |
 | scaleX/Y springs | `spring(0.6f, 250f)`, `spring(0.7f, 250f)` |
 | value spring | `spring(1f, 1000f, 0.001f)` |
 | velocity stretch | `scaleX /= 1 − (v·0.75)`; `scaleY *= 1 − (v·0.25)` |
 | panel tug | `4dp · sign(f) · EaseOut(|f|)`, `f = drag/totalWidth` |
-| whole-pill swell | `+16dp` of width × press |
-| selected content scale | `1 → 1.12` (legacy) / `1 → 1.2` (live) |
+| bar scale | **none** — only the selection slot grows |
+| cell content scale | `1 → 1.2` for every cell, in sync with the slot |
 | collapse | `317ms`, morph `560ms` |
 | expand | `251ms`, morph `470ms` |
 | gooey blur pulse | `12dp` peak, `0 → 1 @ 50% → 0` over the transition |
@@ -236,7 +239,9 @@ and the whole material. `GlassSpec` holds every number.
 | puck rim | `Highlight.Default × (0.35+0.65p)` | `× p` |
 | press spring | `spring(0.5f, 300f)` (slow, bouncy) | `spring(1f, 1000f)` |
 | finger sheen | implemented, never attached | drawn over the surface |
-| selected glyph | static | `1 → 1.12` with press |
+| glyph scale | static | all cells `1 → 1.2` with press |
+| slot growth | `graphicsLayer` scale (zoomed the sample) | `layout` re-measure, 1:1 sample |
+| hold lens | none | second puck on the held tab |
 
 The single most visible change is `blur 18dp → 3dp` plus layer B. The bar stops
 looking like frosted plastic and starts bending the text under it.
@@ -253,10 +258,13 @@ looking like frosted plastic and starts bending the text under it.
 5. Puck = two `drawBackdrop`s, same shape: body over `page+surface·p`, glyphs
    over `tabs`.
 6. `blur × (1−p)` and `lens × p` in the same effects block.
-7. Rim/shadow/inner shadow alpha multiplied by `p`; surface wash by `(1−p)`.
-8. Press spring critically damped at stiffness 1000.
-9. Verify on device: hold a tab — you must see the glyph *bend and fringe*, not
-   just a soft circle. If it doesn't, layer B or the lens is missing.
+7. Grow the slot with a `layout` re-measure (`Constraints.fixed(grownW, grownH)`),
+   never `graphicsLayer { scaleX = … }` — scaling the layer magnifies the
+   backdrop sample and the refraction stops matching the content.
+8. Rim/shadow/inner shadow alpha multiplied by `p`; surface wash by `(1−p)`.
+9. Press spring critically damped at stiffness 1000; scale springs may bounce.
+10. Verify on device: hold a tab — you must see the glyph *bend and fringe*, not
+    just a soft circle. If it doesn't, layer B or the lens is missing.
 
 ### Smoke test (what "correct" looks like)
 
